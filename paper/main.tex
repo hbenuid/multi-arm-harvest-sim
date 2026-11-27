@@ -1,0 +1,165 @@
+% ME570 final paper. Build from this folder with:  latexmk
+% The PDF lands in paper/build/main.pdf.
+%
+% Review mode (\reviewtrue) hides the author, adds line numbers and marks
+% every page "For Review Only", for the double-blind peer review round.
+% Switch to \reviewfalse for the final version.
+%
+% The % comments in each section are an outline taken from docs/plan.md.
+% Replace them with your own text.
+
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\newif\ifreview
+\reviewtrue
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage[caption=false,font=footnotesize]{subfig}
+\usepackage{siunitx}
+\usepackage[hidelinks]{hyperref}
+\usepackage[capitalise,nameinlink]{cleveref}
+
+\graphicspath{{figures/}}
+
+\ifreview
+  \usepackage[switch]{lineno}
+  \usepackage{eso-pic}
+  \AddToShipoutPictureBG{%
+    \AtPageLowerLeft{%
+      \makebox[\paperwidth]{\raisebox{0.4in}{\footnotesize *** For Review Only ***}}}}
+\fi
+
+% Margin notes while drafting; they disappear when \todo is redefined as empty.
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+
+\begin{document}
+
+\title{Coordinating Overlapping Robot Arms on a Moving Apple Harvester\\
+  % TODO: final title
+}
+
+\ifreview
+  \author{\IEEEauthorblockN{Anonymous Author(s)}}
+\else
+  \author{\IEEEauthorblockN{Author Name}
+    \IEEEauthorblockA{Boston University\\ email}}
+\fi
+
+\maketitle
+\ifreview\linenumbers\fi
+
+\begin{abstract}
+  % Problem: single harvesting arms are too slow, so machines carry several,
+  %   and arms that share space get in each other's way.
+  % Gap: continuous-motion multi-arm schedulers use Cartesian arms in separate
+  %   cells and ignore branches; jointed arms that share space are used only
+  %   on stop-and-go platforms.
+  % Approach: branch-aware pick windows + timing coordination of overlapping
+  %   jointed arms on a moving vehicle with a shared bin.
+  % Evaluation: MuJoCo, 2 (and 3) UR5e arms, random fruit walls; baselines.
+  % Headline result: fastest vehicle speed at >=95% of reachable fruit picked.
+  \todo{abstract}
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+% - Motivation: harvest labor shortage; one arm takes seconds per fruit
+%   \cite{bac2014harvesting}; machines therefore carry several arms.
+% - Why arms must share space: fruit grows in clusters, and a machine can only
+%   drive as fast as its busiest arm keeps up. Fixed zones leave arms idle.
+% - What is missing (see Related Work).
+% - Contributions:
+%   (1) branch-aware pick windows for jointed arms on a moving vehicle; how
+%       often branches split them, and how much branch-blind planning
+%       overestimates the safe speed;
+%   (2) timing coordination of overlapping jointed arms with a shared bin,
+%       compared with fixed zones, an interlock zone and stop-and-go.
+\todo{introduction}
+
+\section{Related Work}
+\label{sec:related}
+% A. Multi-arm harvesters and their scheduling (continuous motion, Cartesian
+%    arms, no branches): \cite{zhu2026fast,pueyo2024improving,zion2014harvest,
+%    mann2016combinatorial,arikapudi2023robotic,barnett2020work}.
+% B. Jointed arms with overlapping workspaces (stop-and-go, wait-based
+%    conflict handling, learned allocation): \cite{lammers2024development,
+%    yan2025task,li2023multiarm,li2023system,guo2025dynamic,williams2019robotic,
+%    lu2026closed}.
+% C. Picking order, speed and branches: \cite{kurtser2020planning,
+%    edan1993intelligent,fei2024robotic,bac2016analysis,vanhenten2003collision,
+%    arikapudi2021robotic}.
+% D. Picking moving objects and planning in time (from the lit review):
+%    \cite{han2020toward,akinola2021dynamic,islam2021provably,menon2014motion,
+%    cowley2013perception,hsu2002randomized,phillips2011sipp}.
+% E. General multi-arm coordination: \cite{lai2025roboballet,shome2020drrt,
+%    tika2020optimal}.
+% Close with: no prior work combines jointed overlapping arms, a continuously
+% moving base, branch-split pick windows and timing coordination.
+\todo{related work}
+
+\section{Problem Formulation}
+\label{sec:problem}
+% - Vehicle at constant speed v along a planar fruit wall; N arms with known
+%   base poses; one shared bin.
+% - Fruit i: position p_i, seen by the front camera before it reaches the arms.
+% - Branches: capsules, static in the world frame.
+% - Pull time: random in [0.5, 2] s, unknown until the pull ends.
+% - A trip: bin -> fruit -> track the fruit during the pull -> bin.
+% - Constraints: no arm-arm, arm-branch or carried-fruit collisions; one
+%   arm at the bin at a time.
+% - Objective / metric: fastest v at which >=95% of the fruit reachable
+%   without collision is picked (after \cite{pueyo2024improving}).
+\todo{problem formulation}
+
+\section{Method}
+\label{sec:method}
+% A. Pick windows: IK for the pick pose along the vehicle path, collision
+%    checks against branches; windows may split.
+% B. Trip planning and timing: RRT-Connect \cite{kuffner2000rrt} in OMPL
+%    \cite{sucan2012ompl}; TOPP-RA \cite{pham2018new} with UR5e limits.
+% C. Conflict check between timed trips of different arms; shared-bin slots.
+% D. Planner: receding-horizon assignment and ordering of upcoming fruit;
+%    replanning when a pull runs long.
+% E. Coordination levels: take turns (core), path choices, full rerouting.
+\todo{method}
+
+\section{Experiments}
+\label{sec:experiments}
+% Simulator: MuJoCo \cite{todorov2012mujoco}, UR5e model from Menagerie
+% \cite{menagerie2022}, analytic IK \cite{uranalyticik}.
+% Rows, densities, clustering, branches; trials per setting.
+% Methods: fixed zones, interlock zone, branch-blind, take turns (ours);
+%   stop-and-go vs continuous.
+% Metrics: fastest speed at >=95%, fruit per minute, arm idle time, planning
+%   time, closest arm-arm distance, fraction of windows split by branches.
+\todo{experiments}
+
+\section{Results}
+\label{sec:results}
+\todo{results}
+
+\section{Discussion and Limitations}
+\label{sec:discussion}
+% Sim-only simplifications: kinematic sim, instant suction contact, exact
+% fruit positions, rigid branches, no leaves.
+\todo{discussion}
+
+\section{Conclusion}
+\label{sec:conclusion}
+\todo{conclusion}
+
+% Lists every reference while the text is still empty. Delete once the
+% sections cite papers themselves.
+\nocite{*}
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
