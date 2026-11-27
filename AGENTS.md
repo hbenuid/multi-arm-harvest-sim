@@ -1,4 +1,4 @@
-# CLAUDE.md
+# AGENTS.md
 
 ME570 (robot motion planning) final project: overlapping UR5e arms on a moving
 apple harvester, simulated in MuJoCo. `docs/plan.md` is the source of truth for
@@ -18,11 +18,11 @@ Rendering is headless: set `MUJOCO_GL=egl` (tests do this in `conftest.py`).
 
 ## How we work
 
-- Claude writes the code; the user reviews. The user writes the paper text.
-  Claude makes figures and tables, checks that the method section matches the
-  code, and gives reviewer-style feedback. Claude does not write paper prose
+- The agent writes the code; the user reviews. The user writes the paper text.
+  The agent makes figures and tables, checks that the method section matches the
+  code, and gives reviewer-style feedback. The agent does not write paper prose
   unless asked.
-- One branch and one pull request per milestone (see `docs/plan.md`). Claude
+- One branch and one pull request per milestone (see `docs/plan.md`). The agent
   commits, pushes and opens the PR; **the user merges. Never merge.**
 - Every PR description is a plain-words walkthrough: what it does, why, how to
   run it, what to look at, with a screenshot or clip when useful.
