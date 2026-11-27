@@ -24,3 +24,6 @@ paper/build/
 .vscode/
 .idea/
 .DS_Store
+
+# MuJoCo writes warnings here
+MUJOCO_LOG.TXT
