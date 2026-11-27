@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+
+# Downloads and scratch files (Menagerie clone, CTAN files, temp output)
+.cache/
+
+# Experiment output: regenerate it with the scripts
+results/
+videos/
+
+# LaTeX build output
+paper/build/
+
+# Reference PDFs stay on this machine (copyright): the lit review, downloaded papers
+*.pdf
+!paper/figures/*.pdf
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
