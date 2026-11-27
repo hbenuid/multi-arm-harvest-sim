@@ -35,6 +35,7 @@ cd paper && latexmk  # -> paper/build/main.pdf
 | Path | Contents |
 |---|---|
 | `src/harvest/` | the Python package |
+| `scripts/` | scripts that render pictures and clips and run experiments |
 | `tests/` | tests |
 | `assets/` | UR5e model from MuJoCo Menagerie (BSD-3-Clause) |
 | `paper/` | LaTeX source of the paper |
