@@ -1,9 +1,11 @@
-# Overlapping robot arms on a moving apple harvester
+# Obstacle-aware pick windows for multi-arm harvesting on a moving vehicle
 
 ME570 final project. Two (or three) UR5e arms on a vehicle pick apples from a
-flat orchard fruit wall as the vehicle drives past. Their reach overlaps and
-they share one bin, so a planner coordinates them so they never collide with
-each other or with branches. Simulated in MuJoCo.
+flat orchard fruit wall as the vehicle drives past. Each arm can reach each
+apple only during a pick window, which branches and trellis wires shrink or
+split. The arms' reach overlaps and they share one bin, so a planner uses the
+windows to decide which arm picks which apple, and when, without the arms
+colliding with each other or with obstacles. Simulated in MuJoCo.
 
 The scope, decisions and milestones are in [`docs/plan.md`](docs/plan.md).
 

@@ -41,8 +41,8 @@
 
 \begin{document}
 
-\title{Coordinating Overlapping Robot Arms on a Moving Apple Harvester\\
-  % TODO: final title
+\title{Obstacle-Aware Pick Windows for Multi-Arm Harvesting on a Moving Vehicle\\
+  % TODO: final title (working title)
 }
 
 \ifreview
@@ -56,15 +56,18 @@
 \ifreview\linenumbers\fi
 
 \begin{abstract}
-  % Problem: single harvesting arms are too slow, so machines carry several,
-  %   and arms that share space get in each other's way.
-  % Gap: continuous-motion multi-arm schedulers use Cartesian arms in separate
-  %   cells and ignore branches; jointed arms that share space are used only
-  %   on stop-and-go platforms.
-  % Approach: branch-aware pick windows + timing coordination of overlapping
-  %   jointed arms on a moving vehicle with a shared bin.
-  % Evaluation: MuJoCo, 2 (and 3) UR5e arms, random fruit walls; baselines.
-  % Headline result: fastest vehicle speed at >=95% of reachable fruit picked.
+  % Problem: single harvesting arms are too slow, so machines carry several.
+  %   As the vehicle drives past, each arm can reach each apple only during a
+  %   pick window, and obstacles (branches, wires) shrink or split it.
+  % Gap: harvesters that pick while moving keep their arms apart; harvesters
+  %   whose arms overlap stop to pick; none plans around branches.
+  % Approach: obstacle-aware pick windows per apple and arm + timing
+  %   coordination of overlapping jointed arms and a shared bin, where waiting
+  %   costs fruit.
+  % Evaluation: MuJoCo, 2 (and 3) UR5e arms, random fruit walls; baselines
+  %   that follow prior work.
+  % Headline result: fastest vehicle speed at >=95% of reachable fruit picked;
+  %   how far obstacle-blind planning overestimates it.
   \todo{abstract}
 \end{abstract}
 
@@ -72,36 +75,45 @@
 \label{sec:intro}
 % - Motivation: harvest labor shortage; one arm takes seconds per fruit
 %   \cite{bac2014harvesting}; machines therefore carry several arms.
+% - Pick windows: as the vehicle drives past, each arm can reach an apple only
+%   for a stretch of time. Obstacles shrink or split that window, and each
+%   arm's windows differ.
 % - Why arms must share space: fruit grows in clusters, and a machine can only
 %   drive as fast as its busiest arm keeps up. Fixed zones leave arms idle.
+% - On a moving vehicle, waiting costs fruit, not just time.
 % - What is missing (see Related Work).
 % - Contributions:
-%   (1) branch-aware pick windows for jointed arms on a moving vehicle; how
-%       often branches split them, and how much branch-blind planning
-%       overestimates the safe speed;
-%   (2) timing coordination of overlapping jointed arms with a shared bin,
-%       compared with fixed zones, an interlock zone and stop-and-go.
+%   (1) obstacle-aware pick windows on a moving harvester: how often obstacles
+%       shrink or split them, how far obstacle-blind planning overestimates
+%       the safe speed, and how much is won back;
+%   (2) coordination of overlapping jointed arms and a shared bin when waiting
+%       costs fruit, compared with the strategies of prior work, including a
+%       test of Lu et al.'s parked-robot rules \cite{lu2026closed}.
 \todo{introduction}
 
 \section{Related Work}
 \label{sec:related}
-% A. Multi-arm harvesters and their scheduling (continuous motion, Cartesian
-%    arms, no branches): \cite{zhu2026fast,pueyo2024improving,zion2014harvest,
-%    mann2016combinatorial,arikapudi2023robotic,barnett2020work}.
-% B. Jointed arms with overlapping workspaces (stop-and-go, wait-based
-%    conflict handling, learned allocation): \cite{lammers2024development,
-%    yan2025task,li2023multiarm,li2023system,guo2025dynamic,williams2019robotic,
-%    lu2026closed}.
-% C. Picking order, speed and branches: \cite{kurtser2020planning,
-%    edan1993intelligent,fei2024robotic,bac2016analysis,vanhenten2003collision,
-%    arikapudi2021robotic}.
+% A. Harvesters that pick while moving keep their arms apart: Cartesian arms
+%    in separate cells or areas, no obstacles; fruit time windows from vehicle
+%    motion; the speed metric. \cite{zhu2026fast,pueyo2024improving,
+%    zhang2025parallel,zion2014harvest,mann2016combinatorial,
+%    arikapudi2023robotic,barnett2020work,williams2019robotic}.
+% B. Harvesters whose arms overlap stop to pick: timing or waiting-based
+%    coordination of jointed arms, learned allocation, stop-move planning.
+%    \cite{lu2026closed,liu2026conflict,lammers2024development,yan2025task,
+%    chen2026dual,huang2024design,yoshida2022automated,li2024intermittent,
+%    li2023multiarm,li2023system,guo2025dynamic,xie2025dynamic}.
+% C. Obstacles are planned around for a single arm only; picking order and
+%    speed: \cite{bac2016analysis,vanhenten2003collision,arikapudi2021robotic,
+%    kurtser2020planning,edan1993intelligent,fei2024robotic}.
 % D. Picking moving objects and planning in time (from the lit review):
 %    \cite{han2020toward,akinola2021dynamic,islam2021provably,menon2014motion,
 %    cowley2013perception,hsu2002randomized,phillips2011sipp}.
 % E. General multi-arm coordination: \cite{lai2025roboballet,shome2020drrt,
 %    tika2020optimal}.
-% Close with: no prior work combines jointed overlapping arms, a continuously
-% moving base, branch-split pick windows and timing coordination.
+% Close with: harvesters that pick while moving keep their arms apart,
+% harvesters whose arms overlap stop to pick, and none plans around branches;
+% this paper is the case where all three meet.
 \todo{related work}
 
 \section{Problem Formulation}
@@ -109,7 +121,10 @@
 % - Vehicle at constant speed v along a planar fruit wall; N arms with known
 %   base poses; one shared bin.
 % - Fruit i: position p_i, seen by the front camera before it reaches the arms.
-% - Branches: capsules, static in the world frame.
+% - Obstacles: branches and trellis wires as capsules, static in the world frame.
+% - Pick window of fruit i for arm a: the set of times at which a's
+%   collision-free pick pose exists; a union of intervals (obstacles can
+%   split it).
 % - Pull time: random in [0.5, 2] s, unknown until the pull ends.
 % - A trip: bin -> fruit -> track the fruit during the pull -> bin.
 % - Constraints: no arm-arm, arm-branch or carried-fruit collisions; one
@@ -120,8 +135,8 @@
 
 \section{Method}
 \label{sec:method}
-% A. Pick windows: IK for the pick pose along the vehicle path, collision
-%    checks against branches; windows may split.
+% A. Obstacle-aware pick windows: IK for the pick pose along the vehicle path,
+%    collision checks against branches and wires; windows may shrink or split.
 % B. Trip planning and timing: RRT-Connect \cite{kuffner2000rrt} in OMPL
 %    \cite{sucan2012ompl}; TOPP-RA \cite{pham2018new} with UR5e limits.
 % C. Conflict check between timed trips of different arms; shared-bin slots.
@@ -135,10 +150,13 @@
 % Simulator: MuJoCo \cite{todorov2012mujoco}, UR5e model from Menagerie
 % \cite{menagerie2022}, analytic IK \cite{uranalyticik}.
 % Rows, densities, clustering, branches; trials per setting.
-% Methods: fixed zones, interlock zone, branch-blind, take turns (ours);
-%   stop-and-go vs continuous.
+% Methods, each following prior work: fixed zones with front-to-rear handoff
+%   \cite{zhang2025parallel,zhu2026fast}, interlock zone, wait outside the
+%   shared zone \cite{lu2026closed,liu2026conflict}, obstacle-blind
+%   \cite{zhu2026fast}, stop-and-go \cite{liu2026conflict}; ours.
 % Metrics: fastest speed at >=95%, fruit per minute, arm idle time, planning
-%   time, closest arm-arm distance, fraction of windows split by branches.
+%   time, closest arm-arm distance, how often obstacles shrink or split
+%   windows, failed picks of the obstacle-blind planner.
 \todo{experiments}
 
 \section{Results}
