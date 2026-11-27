@@ -100,6 +100,19 @@ def invert_pose(pose: np.ndarray) -> np.ndarray:
     return inv
 
 
+def wrist_center(flange_pose: np.ndarray) -> np.ndarray:
+    """Centre of the wrist-2 joint for a flange pose; the same for every IK solution."""
+    return flange_pose[:3, 3] - UR5E_DH["d6"] * flange_pose[:3, 2]
+
+
+def _branches(q: np.ndarray, wrist: np.ndarray) -> np.ndarray:
+    """Branch labels of configurations q (n, 6) that all put the wrist centre at `wrist`."""
+    shoulder = wrap_angle(q[:, 0] - np.arctan2(wrist[0], -wrist[1])) >= 0
+    elbow = q[:, 2] >= 0
+    wrist_flip = np.sin(q[:, 4]) >= 0
+    return 4 * shoulder.astype(int) + 2 * elbow.astype(int) + wrist_flip.astype(int)
+
+
 def branch_of(q) -> int:
     """IK branch label 0-7 of a configuration: 4*shoulder + 2*elbow + wrist.
 
@@ -108,12 +121,29 @@ def branch_of(q) -> int:
     takes, elbow = sign of joint 3, wrist = sign of sin(joint 5).
     """
     q = np.asarray(q, dtype=float)
-    flange = ur5e.forward_kinematics(*q)
-    wrist = flange[:3, 3] - UR5E_DH["d6"] * flange[:3, 2]  # centre of the wrist-2 joint
-    shoulder = wrap_angle(q[0] - np.arctan2(wrist[0], -wrist[1])) >= 0
-    elbow = q[2] >= 0
-    wrist_flip = np.sin(q[4]) >= 0
-    return 4 * int(shoulder) + 2 * int(elbow) + int(wrist_flip)
+    wrist = wrist_center(ur5e.forward_kinematics(*q))
+    return int(_branches(q[None, :], wrist)[0])
+
+
+@dataclass(frozen=True)
+class SingularityMargin:
+    """How far a configuration must stay from the UR5e's three singularities.
+
+    Near a singularity, following a target that moves smoothly takes very fast joint
+    motion, which a real arm cannot do; the arm must keep away from these poses.
+    """
+
+    wrist: float = 0.1  # |sin(joint 5)| at least this: joints 4 and 6 not lined up
+    elbow: float = 0.1  # |sin(joint 3)| at least this: arm not fully stretched or folded
+    shoulder: float = 0.05  # wrist centre at least this far beyond d4 from the base axis
+
+
+def near_singularity(q, margin: SingularityMargin = SingularityMargin()) -> bool:
+    q = np.asarray(q, dtype=float)
+    if abs(np.sin(q[4])) < margin.wrist or abs(np.sin(q[2])) < margin.elbow:
+        return True
+    wrist = wrist_center(ur5e.forward_kinematics(*q))
+    return bool(np.hypot(wrist[0], wrist[1]) < UR5E_DH["d4"] + margin.shoulder)
 
 
 @dataclass(frozen=True)
@@ -137,23 +167,36 @@ class ArmKinematics:
         """Cup-lip pose in the mount frame."""
         return self.fk_flange(q) @ self._flange_to_tcp
 
-    def ik(self, tcp_pose: np.ndarray, q_ref=None) -> list[IKSolution]:
+    def ik(
+        self,
+        tcp_pose: np.ndarray,
+        q_ref=None,
+        margin: SingularityMargin | None = None,
+    ) -> list[IKSolution]:
         """All IK solutions for a cup-lip pose (mount frame) that lie within the joint ranges.
 
         A joint with a +-360 degree range can reach every angle in two ways; the one nearest
-        `q_ref` is used (or the one in [-pi, pi) without a reference). Solutions are sorted by
-        branch.
+        `q_ref` is used (or the one in [-pi, pi) without a reference). With a `margin`,
+        solutions near a singularity are dropped. Solutions are sorted by branch.
         """
         flange = np.ascontiguousarray(tcp_pose @ self._tcp_to_flange)
-        solutions = []
-        for q in ur5e.inverse_kinematics(flange):
-            branch = branch_of(q)
-            q = wrap_angle(q)
-            if q_ref is not None:  # the elbow keeps its only copy, in [-pi, pi)
-                q = np.where(_WRAPPABLE, nearest_equivalent(q, q_ref), q)
-            if np.all(q >= JOINT_LOWER) and np.all(q <= JOINT_UPPER):
-                solutions.append(IKSolution(q=q, branch=branch))
-        return sorted(solutions, key=lambda s: s.branch)
+        raw = ur5e.inverse_kinematics(flange)
+        if not raw:
+            return []
+        q = np.array(raw)
+        wrist = wrist_center(flange)
+        if margin is not None and np.hypot(wrist[0], wrist[1]) < UR5E_DH["d4"] + margin.shoulder:
+            return []
+        branches = _branches(q, wrist)
+        q = wrap_angle(q)
+        if q_ref is not None:  # the elbow keeps its only copy, in [-pi, pi)
+            q = np.where(_WRAPPABLE, nearest_equivalent(q, q_ref), q)
+        keep = np.all((q >= JOINT_LOWER) & (q <= JOINT_UPPER), axis=1)
+        if margin is not None:
+            keep &= np.abs(np.sin(q[:, 4])) >= margin.wrist
+            keep &= np.abs(np.sin(q[:, 2])) >= margin.elbow
+        order = np.argsort(branches, kind="stable")
+        return [IKSolution(q=q[i], branch=int(branches[i])) for i in order if keep[i]]
 
 
 def nearest_equivalent(q, q_ref) -> np.ndarray:

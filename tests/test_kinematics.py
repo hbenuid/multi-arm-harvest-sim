@@ -18,8 +18,10 @@ from harvest.kinematics import (
     JOINT_UPPER,
     UR5E_DH,
     ArmKinematics,
+    SingularityMargin,
     approach_directions,
     branch_of,
+    near_singularity,
     nearest_equivalent,
     pick_pose,
     wrap_angle,
@@ -213,3 +215,34 @@ def test_approach_directions_tilt_by_the_stated_angle_toward_the_named_side():
         axis, sign = sign_axis
         assert np.sign(d[axis]) == sign
     assert np.all(dirs[:, 1] > 0), "every direction pushes into the wall"
+
+
+@settings(max_examples=300, deadline=None)
+@given(q=joint_angles)
+def test_the_singularity_margin_drops_exactly_the_near_singular_solutions(q):
+    kin = ArmKinematics(tool_length=0.15)
+    margin = SingularityMargin()
+    target = kin.fk(q)
+    plain = kin.ik(target)
+    filtered = kin.ik(target, margin=margin)
+    expected = [s for s in plain if not near_singularity(s.q, margin)]
+    assert [s.branch for s in filtered] == [s.branch for s in expected]
+    for a, b in zip(filtered, expected, strict=True):
+        np.testing.assert_array_equal(a.q, b.q)
+
+
+def test_near_singularity_flags_each_of_the_three_singularities():
+    margin = SingularityMargin()
+    fine = np.array([0.3, -1.2, 1.4, -1.0, 1.2, 0.0])
+    assert not near_singularity(fine, margin)
+    wrist = fine.copy()
+    wrist[4] = 0.05  # joints 4 and 6 nearly lined up
+    elbow = fine.copy()
+    elbow[2] = 0.05  # arm nearly stretched out
+    assert near_singularity(wrist, margin) and near_singularity(elbow, margin)
+    # Shoulder: put the wrist centre right next to the base axis.
+    kin = ArmKinematics(tool_length=0.15)
+    solutions = kin.ik(pick_pose([0.0, -0.15, 0.6], 0.0, [0, 0, 1.0]))
+    assert solutions
+    for s in solutions:
+        assert near_singularity(s.q, margin)

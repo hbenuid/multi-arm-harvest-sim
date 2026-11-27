@@ -64,6 +64,8 @@ class CollisionChecker:
         if not obstacles:
             self.model.geom_contype[scene.obstacle_geoms] = 0
         self.obstacles = obstacles
+        self._is_row = np.zeros(self.model.ngeom, dtype=bool)
+        self._is_row[scene.obstacle_geoms] = True
         self.carrying: dict[int, bool] = {}
         for arm in scene.arms:
             self._switch(scene.carried_geom[arm], False)
@@ -105,6 +107,24 @@ class CollisionChecker:
         self.set_state(vehicle_x, arm_q)
         self._collide()
         return self.data.ncon > 0
+
+    def unsafe_with_and_without_obstacles(
+        self, vehicle_x: float | None = None, arm_q: Mapping[int, np.ndarray] = {}
+    ) -> tuple[bool, bool]:
+        """Two answers from one MuJoCo call: (unsafe, unsafe if the row were ignored).
+
+        The second answer is what an obstacle-blind checker (obstacles=False) would say: only
+        contacts that involve none of the row's capsules count. Needs obstacles switched on.
+        """
+        if not self.obstacles:
+            raise ValueError("this checker already ignores the row")
+        self.set_state(vehicle_x, arm_q)
+        self._collide()
+        n = self.data.ncon
+        if n == 0:
+            return False, False
+        touches_row = self._is_row[self.data.contact.geom[:n]].any(axis=1)
+        return True, bool(not touches_row.all())
 
     def contacts(
         self, vehicle_x: float | None = None, arm_q: Mapping[int, np.ndarray] = {}
