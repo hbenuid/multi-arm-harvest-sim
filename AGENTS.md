@@ -23,8 +23,7 @@ Rendering is headless: set `MUJOCO_GL=egl` (tests do this in `conftest.py`).
   code, and gives reviewer-style feedback. The agent does not write paper prose
   unless asked.
 - One branch and pull request per milestone, or a few for a big milestone (see
-  `docs/plan.md`). The agent commits, pushes and opens the PR; **the user merges.
-  Never merge.**
+  `docs/plan.md`). The agent commits, pushes and opens the PR.
 - Every PR description is a plain-words walkthrough: what it does, why, how to
   run it, what to look at, with a screenshot or clip when useful.
 - Explain choices in plain language, with the concrete meaning of each option.
