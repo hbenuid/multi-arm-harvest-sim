@@ -63,6 +63,8 @@ harvest time by 45% on a moving asparagus harvester (Zhang 2025).
 | Arms | 2 UR5e side by side along the row, 0.8 m apart, overlapping reach (3 as a bonus). Upright on 0.4 m pedestals on the deck: bases 1.35 m above the ground and 0.55 m from the wall plane. M1 uses the front arm alone, where it sits in the two-arm layout. |
 | Fruit band | Apples only in the 0.9–2.1 m band the arms reach (the rest of the tree is another level's job). Without obstacles, every height in the band gives a pick window 1.15–1.85 m long along the row. |
 | Drop-off | One shared bin on the deck, centered behind the arms; the arm releases 15 cm above the rim, cup pointing down |
+| Pick windows | Measured in vehicle position along the row (not time), so they are computed once per row and reused at every speed. Kept per *mode*: an approach direction plus an IK posture (one of the UR5e's 8 solution branches), because a pull follows the apple and cannot switch posture or direction. A mode counts at a position when the cup can touch the apple and also sit 10 cm back on the same line (where the straight approach starts), both within joint ranges, away from singularities and collision-free. Sampled every 1 cm of travel, edges refined to 1 mm. Each arm's windows ignore the other arm (avoiding it is the coordinator's job). |
+| Singularities | Arms stay away from the UR5e's three singularities (wrist and elbow angles with \|sin\| ≥ 0.1; wrist centre ≥ 5 cm outside the shoulder's offset cylinder), since following a moving apple through one needs joint speeds a real arm cannot reach |
 | Gripper | Suction cup on a 15 cm tube. Five approach directions: straight at the wall, and tilted 25° up, down, forward and back. The cup's roll only turns the last joint, so it never affects reach or collisions. |
 | Obstacles | Capsules: trellis wires every 0.5 m, a trunk every 0.9 m, limbs trained along the wires, and short side shoots growing toward the aisle. Sizes are typical values chosen by eye, not measured. |
 | Branch density | An experiment setting: sparse, typical, dense (limb probability and shoots per metre) |
@@ -162,7 +164,8 @@ src/harvest/
   sim.py            kinematic playback, suction, random pull times
   metrics.py        metrics and the speed bisection
   render.py         video clips (headless, EGL)
-scripts/            run experiments, make figures, render clips (render_scene.py: a picture of the scene)
+scripts/            run experiments, make figures, render clips (render_scene.py: a picture of
+                    the scene; plot_windows.py: the pick windows of one row)
 tests/              tests for every module
 paper/              LaTeX (IEEE conference format)
 ```
