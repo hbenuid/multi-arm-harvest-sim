@@ -10,8 +10,10 @@ A harvester drives along an orchard row beside a flat apple "fruit wall". Two
 UR5e arms on the vehicle (three as a bonus) pick apples with suction cups and
 drop them into one shared bin. As the vehicle drives past an apple, each arm can
 reach it only for a stretch of time: its **pick window**. Obstacles such as
-branches and trellis wires shrink these windows or split them in two, and each
-arm's windows differ. The paper shows that (1) planning with obstacle-aware
+branches and trellis wires shrink these windows or split them in two. The arms
+are identical and side by side, so the rear arm sees the same windows as the
+front arm, one arm spacing of travel later: which arm picks an apple is a
+question of timing. The paper shows that (1) planning with obstacle-aware
 pick windows matters, because a planner that ignores obstacles promises a speed
 it can't deliver, and (2) on a moving vehicle, overlapping arms have to
 coordinate in a setting where waiting costs fruit, not just time.
@@ -21,10 +23,14 @@ coordinate in a setting where waiting costs fruit, not just time.
 1. **Obstacle-aware pick windows on a moving harvester (headline).** For every
    apple and every arm, compute the time intervals during which the moving
    vehicle puts the apple within reach without hitting an obstacle. Report how
-   often obstacles shrink or split windows in realistic rows. Show how far an
+   often obstacles block apples or shrink or split their windows in realistic
+   rows, both overall and per mode (one approach direction and arm posture,
+   which is what a pull must fit in): obstacles often close most of an apple's
+   modes while its overall window barely changes. Show how far an
    obstacle-blind planner overestimates the safe speed, and how much the
-   obstacle-aware planner wins back, by using the second part of a split window
-   or by handing the apple to the other arm.
+   obstacle-aware planner wins back, by choosing a mode that is really open, by
+   using the second part of a split window, or by leaving the apple to the rear
+   arm, which reaches it later.
 2. **Coordinating overlapping jointed arms when waiting costs fruit.** On a
    parked robot an arm that waits loses seconds; on a moving vehicle its window
    can close. Coordinate the arms and the shared bin by timing, compare with
@@ -60,7 +66,7 @@ harvest time by 45% on a moving asparagus harvester (Zhang 2025).
 | Item | Decision |
 |---|---|
 | Crop | Apples on a flat, trellised fruit wall |
-| Arms | 2 UR5e side by side along the row, 0.8 m apart, overlapping reach (3 as a bonus). Upright on 0.4 m pedestals on the deck: bases 1.35 m above the ground and 0.55 m from the wall plane. M1 uses the front arm alone, where it sits in the two-arm layout. |
+| Arms | 2 UR5e side by side along the row, 0.8 m apart, overlapping reach (3 as a bonus). Upright on 0.4 m pedestals on the deck: bases 1.35 m above the ground and 0.55 m from the wall plane. M1 uses the front arm alone, where it sits in the two-arm layout. The arms are identical and mounted alike, so the rear arm's windows are the front arm's shifted by the arm spacing (up to small differences from the deck and bin); decided 2026-11-27 to keep this layout. Mounting the arms at two heights is the fallback if the paper needs arms whose windows really differ. |
 | Fruit band | Apples only in the 0.9–2.1 m band the arms reach (the rest of the tree is another level's job). Without obstacles, every height in the band gives a pick window 1.15–1.85 m long along the row. |
 | Drop-off | One shared bin on the deck, centered behind the arms; the arm releases 15 cm above the rim, cup pointing down |
 | Pick windows | Measured in vehicle position along the row (not time), so they are computed once per row and reused at every speed. Kept per *mode*: an approach direction plus an IK posture (one of the UR5e's 8 solution branches), because a pull follows the apple and cannot switch posture or direction. A mode counts at a position when the cup can touch the apple and also sit 10 cm back on the same line (where the straight approach starts), both within joint ranges, away from singularities and collision-free. Sampled every 1 cm of travel, edges refined to 1 mm. Each arm's windows ignore the other arm (avoiding it is the coordinator's job). |
@@ -91,7 +97,7 @@ competing methods, not straw men.
 | Wait outside the shared zone | Arms share the overlap; an arm waits outside it until the other leaves | Lu 2026's rules; Liu 2026 |
 | Obstacle-blind | Our planner, but it plans as if there were no obstacles. Execution still checks collisions, so blocked picks fail. | The no-branch assumption of Zhu & Vougioukas 2026 |
 | Stop-and-go | The vehicle stops, the arms pick everything in reach, then it moves on | Liu 2026 (0.8 m steps); "move-stop-harvest" noted in Zhang 2025 |
-| **Ours (take turns)** | Obstacle-aware windows plus timing coordination of the arms and the shared bin; arms may hand apples to each other | — |
+| **Ours (take turns)** | Obstacle-aware windows plus timing coordination of the arms and the shared bin; either arm may take any apple | — |
 | Path choices (stretch) | Ours, plus 2–3 alternative paths per apple | — |
 | Full rerouting (stretch) | Arms weave around each other | — |
 
@@ -104,8 +110,8 @@ competing methods, not straw men.
 - Apples picked per minute at fixed speeds.
 - Arm idle time, planning time per decision, and the closest arm-to-arm
   distance (a safety check).
-- How often obstacles shrink or split pick windows, and how often an apple is
-  reachable by only one of the arms.
+- How often obstacles block apples or shrink or split their pick windows,
+  overall and per mode.
 - How far obstacle-blind planning overestimates the safe speed, and how many of
   its planned picks fail.
 
