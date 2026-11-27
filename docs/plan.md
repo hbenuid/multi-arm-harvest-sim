@@ -1,7 +1,8 @@
 # Project plan: obstacle-aware pick windows for multi-arm harvesting on a moving vehicle
 
 _Written 2026-11-26; reframed the same day after reading Lu 2026, Liu 2026 and
-Zhang 2025. Update this file when a decision changes._
+Zhang 2025. M1 design decisions added 2026-11-27. Update this file when a decision
+changes._
 
 ## In one paragraph
 
@@ -59,14 +60,20 @@ harvest time by 45% on a moving asparagus harvester (Zhang 2025).
 | Item | Decision |
 |---|---|
 | Crop | Apples on a flat, trellised fruit wall |
-| Arms | 2 UR5e side by side along the row, overlapping reach (3 as a bonus) |
-| Drop-off | One shared bin on the vehicle, centered behind the arms; the arm releases above it |
-| Gripper | Suction, picking the apple straight on |
-| Obstacles | Simple random branches (capsules along trellis wires plus side shoots) and the trellis wires themselves |
+| Arms | 2 UR5e side by side along the row, 0.8 m apart, overlapping reach (3 as a bonus). Upright on 0.4 m pedestals on the deck: bases 1.35 m above the ground and 0.55 m from the wall plane. M1 uses the front arm alone, where it sits in the two-arm layout. |
+| Fruit band | Apples only in the 0.9–2.1 m band the arms reach (the rest of the tree is another level's job). Without obstacles, every height in the band gives a pick window 1.15–1.85 m long along the row. |
+| Drop-off | One shared bin on the deck, centered behind the arms; the arm releases 15 cm above the rim, cup pointing down |
+| Gripper | Suction cup on a 15 cm tube. Five approach directions: straight at the wall, and tilted 25° up, down, forward and back. The cup's roll only turns the last joint, so it never affects reach or collisions. |
+| Obstacles | Capsules: trellis wires every 0.5 m, a trunk every 0.9 m, limbs trained along the wires, and short side shoots growing toward the aisle. Sizes are typical values chosen by eye, not measured. |
+| Branch density | An experiment setting: sparse, typical, dense (limb probability and shoots per metre) |
 | Neighboring apples | Not obstacles (nudging is tolerated in real orchards) |
-| Pull time | Random, 0.5–2 s, unknown until it ends. When a pull runs long, the planner replans. |
+| Clearance | Arms, tool and a carried apple keep 2 cm from obstacles, the ground and the vehicle (the margin for sensing and timing error on a real robot). A carried apple is checked as the largest apple size. |
+| Arm speed | Rated UR5e joint speeds (180°/s) with moderate acceleration so a held apple stays on the cup; one setting scales it down |
+| Pull time | Random, uniform 0.5–2 s, unknown until it ends. The planner assumes 1.25 s and pushes later trips back when a pull runs long; if the apple leaves reach first, the arm lets go and the apple is missed (or left for the other arm). |
+| Trips past moving branches | The arm travels through the open aisle, planned in the vehicle's frame (vehicle, bin and arms only). It enters the canopy only for the short straight approach, pull and retreat, which follow the apple and are checked against the moving row. A final check replays the whole timed trip against the moving row; the trip is retried if anything hits. |
 | Vehicle | Constant speed per run. Continuous driving and stop-and-go are compared. |
-| Sensing | Exact apple positions, seen by a front camera before the apples reach the arms |
+| Sensing | Exact apple positions, seen by a front camera about 1.5 m before they come within reach; the planner replans as new apples appear |
+| Planning time | The arm plans its next trip while doing the current one. Each plan gets a fixed budget of sim time and a fixed number of tries, so runs repeat exactly. Real planning time is recorded, and runs that go over budget are flagged. |
 | Simulation | Kinematic MuJoCo: joints follow plans exactly; the vehicle pose is set directly |
 | Coordination ladder | Take turns (core), then path choices (stretch), then full rerouting (stretch) |
 
@@ -102,8 +109,10 @@ competing methods, not straw men.
 
 ## Experiment sweep
 
-Methods × fruit density and clustering × arm spacing (how much the arms
-overlap) × continuous/stop-and-go, with 2 arms; 3 arms as a bonus. Rows are
+Methods × fruit density and clustering × branch density (sparse / typical /
+dense) × arm spacing (how much the arms overlap) × continuous/stop-and-go, with 2
+arms; 3 arms as a bonus. Pick windows depend on the row and the vehicle position,
+not on the speed, so they are computed once per row and reused at every speed. Rows are
 random and seeded, about 50 per setting (fewer if time runs short), run in
 parallel on 24 cores.
 
@@ -111,20 +120,23 @@ parallel on 24 cores.
 
 Kinematic arms; instant suction contact; exact apple positions (no leaves
 hiding apples); rigid branches; pull time drawn at random instead of
-simulated. None of these is a shortcut that would stop the planner from running
-on a real robot.
+simulated; the vehicle body is not checked against the row (the deck stays
+farther from the wall than any branch reaches, which a test checks). None of
+these is a shortcut that would stop the planner from running on a real robot.
 
 ## Milestones
 
-One pull request per milestone. Each PR description explains in plain words
-what it does, how to run it and what to look at.
+One pull request per milestone, or a few for a big one: M1 is split into three
+(M1a world, kinematics and collision checks; M1b pick windows; M1c trips,
+playback, the scheduler and the clip). Each PR description explains in plain
+words what it does, how to run it and what to look at.
 
 The intro/method and draft dates are guesses (the course dates aren't known).
 
 | # | Target | Milestone | Done when |
 |---|---|---|---|
 | M0 | Nov 27 | **Setup**: environment, library checks, paper skeleton, this plan | Tests pass, paper builds |
-| M1 | Nov 30 | **One arm harvests a moving wall**: row generator, vehicle + arm scene, IK checked against MuJoCo, collision checks, pick windows, trip planning (OMPL RRT-Connect + TOPP-RA), playback with suction and random pulls, a simple single-arm scheduler | A clip of one arm picking apples from a moving wall; pick windows plotted for one row |
+| M1 | Nov 30 | **One arm harvests a moving wall**: row generator, vehicle + arm scene, IK checked against MuJoCo, collision checks (M1a); pick windows (M1b); trip planning (OMPL RRT-Connect + TOPP-RA), playback with suction and random pulls, a single-arm scheduler that picks the apple whose window closes soonest (M1c) | A clip of one arm picking apples from a moving wall; pick windows plotted for one row |
 | M2 | Dec 3 | **Two arms take turns**: arm-to-arm conflict check on timed trips, bin time slots, safe waiting poses, the take-turns planner with replanning, the baselines (fixed zones, interlock, wait outside the shared zone, obstacle-blind, stop-and-go). Intro + method section due (guess). | A clip of two arms sharing the overlap without contact; all baselines run |
 | M3 | Dec 7 | **Experiments v1**: parallel runner, metrics, the speed bisection, first plots | Plots from a small sweep |
 | M4 | Dec 10 | **Draft for peer review**: full sweep v1, results figures, a clip per method | The draft has real results |
@@ -150,7 +162,7 @@ src/harvest/
   sim.py            kinematic playback, suction, random pull times
   metrics.py        metrics and the speed bisection
   render.py         video clips (headless, EGL)
-scripts/            run experiments, make figures, render clips
+scripts/            run experiments, make figures, render clips (render_scene.py: a picture of the scene)
 tests/              tests for every module
 paper/              LaTeX (IEEE conference format)
 ```
