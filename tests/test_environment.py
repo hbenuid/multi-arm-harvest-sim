@@ -88,41 +88,6 @@ def test_analytic_ik_inverts_forward_kinematics(q):
     assert any(np.allclose(_angle_diff(s, q), 0, atol=1e-5) for s in solutions)
 
 
-# ------------------------------------------------------------------- OMPL
-
-
-def test_ompl_rrt_connect_plans_around_an_obstacle():
-    from ompl import base as ob
-    from ompl import geometric as og
-    from ompl import util as ou
-
-    ou.setLogLevel(ou.LOG_WARN)
-    dim = 6
-    space = ob.RealVectorStateSpace(dim)
-    bounds = ob.RealVectorBounds(dim)
-    bounds.setLow(-np.pi)
-    bounds.setHigh(np.pi)
-    space.setBounds(bounds)
-
-    def outside_box(state):  # a box obstacle in the middle of joint space
-        return not all(abs(state[i]) < 0.5 for i in range(dim))
-
-    setup = og.SimpleSetup(space)
-    setup.setStateValidityChecker(outside_box)
-    start, goal = space.allocState(), space.allocState()
-    for i in range(dim):
-        start[i], goal[i] = -1.0, 1.0
-    setup.setStartAndGoalStates(start, goal)
-    setup.setPlanner(og.RRTConnect(setup.getSpaceInformation()))
-
-    assert setup.solve(2.0)
-    path = setup.getSolutionPath()
-    path.interpolate(200)
-    states = [[path.getState(k)[i] for i in range(dim)] for k in range(path.getStateCount())]
-    assert np.allclose(states[0], -1.0) and np.allclose(states[-1], 1.0)
-    assert all(outside_box(s) for s in states)
-
-
 # ---------------------------------------------------------------- TOPP-RA
 
 

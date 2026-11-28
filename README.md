@@ -21,6 +21,14 @@ uv run pytest        # checks that every library works on this machine
 
 Video rendering runs without a display through EGL: `export MUJOCO_GL=egl`.
 
+## Try it
+
+```bash
+uv run python scripts/render_scene.py     # a picture of the scene -> results/scene.png
+uv run python scripts/plot_windows.py     # pick windows of one row -> results/windows.png
+uv run python scripts/run_single_arm.py   # one arm harvests a row -> results/single_arm.mp4
+```
+
 ## Paper
 
 ```bash

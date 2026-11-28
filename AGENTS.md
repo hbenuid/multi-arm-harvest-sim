@@ -31,7 +31,7 @@ Rendering is headless: set `MUJOCO_GL=egl` (tests do this in `conftest.py`).
 
 ## Code rules
 
-- Prefer existing libraries (MuJoCo, OMPL, ur-analytic-ik, TOPP-RA) over
+- Prefer existing libraries (MuJoCo, ur-analytic-ik, TOPP-RA) over
   writing our own.
 - Thorough tests for every module. Anything that decides safety (IK frames,
   collision checks, arm-to-arm conflict checks) needs tests that would catch a

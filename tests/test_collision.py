@@ -54,14 +54,26 @@ def bar_across_the_cup(gap, radius=0.005):
 # ------------------------------------------------------------------ the clearance
 
 
+PLANNING = HarvesterLayout().planning_clearance
+
+
 @pytest.mark.parametrize(
-    ("gap", "expected"),
-    [(CLEARANCE - 0.0005, True), (CLEARANCE + 0.0005, False), (0.0, True), (0.2, False)],
+    ("strict", "gap", "expected"),
+    [
+        (True, CLEARANCE - 0.0005, True),
+        (True, CLEARANCE + 0.0005, False),
+        (False, PLANNING - 0.0005, True),
+        (False, PLANNING + 0.0005, False),
+        (True, 0.0, True),
+        (True, 0.2, False),
+    ],
 )
-def test_an_obstacle_counts_exactly_when_closer_than_the_clearance(gap, expected):
+def test_an_obstacle_counts_exactly_when_closer_than_the_clearance(strict, gap, expected):
+    # Strict checkers use the true clearance; planning ones keep a few millimetres more.
     scene = build_scene(row_with(bar_across_the_cup(gap)), arms=[0])
     q = cup_config(scene)
-    assert CollisionChecker(scene).in_collision(VEHICLE_X, {0: q}) is expected
+    checker = CollisionChecker(scene, strict=strict)
+    assert checker.in_collision(VEHICLE_X, {0: q}) is expected
 
 
 def test_the_obstacle_blind_checker_ignores_the_row_but_not_the_vehicle():
@@ -88,6 +100,41 @@ def test_a_new_checker_starts_with_no_apple_carried(scene):
     checker = CollisionChecker(scene)
     for g in scene.carried_geom.values():
         assert checker.model.geom_contype[g] == 0 and checker.model.geom_conaffinity[g] == 0
+
+
+def test_mujoco_adds_the_two_margins_of_a_pair():
+    # scene.py relies on this to turn margins into clearances. A future MuJoCo that used the
+    # larger margin instead would silently halve every clearance.
+    xml = """<mujoco><worldbody>
+      <geom type="sphere" size="0.1" margin="0.02"/>
+      <body pos="0.3 0 0"><freejoint/><geom type="sphere" size="0.1" margin="0.01"/></body>
+    </worldbody></mujoco>"""
+    m = mujoco.MjModel.from_xml_string(xml)
+    d = mujoco.MjData(m)
+    for gap, expected in ((0.029, 1), (0.031, 0)):
+        d.qpos[0] = 0.2 + gap
+        mujoco.mj_forward(m, d)
+        assert d.ncon == expected
+
+
+@pytest.mark.parametrize("radius", [0.035, 0.0425])
+@pytest.mark.parametrize(("gap", "expected"), [(-0.0005, True), (0.0005, False)])
+def test_a_carried_apple_counts_only_when_its_real_surface_touches(radius, gap, expected):
+    # A thin bar across the cup axis, `gap` beyond the far side of the carried apple.
+    far_side = CUP_TIP + STRAIGHT * 2 * radius
+    bar = Capsule(
+        far_side + STRAIGHT * (gap + 0.003) - [0, 0, 0.2],
+        far_side + STRAIGHT * (gap + 0.003) + [0, 0, 0.2],
+        0.003,
+        "shoot",
+    )
+    scene = build_scene(row_with(bar), arms=[0])
+    q = cup_config(scene)
+    checker = CollisionChecker(scene)
+    checker.set_carrying(0, True, radius)
+    assert checker.in_collision(VEHICLE_X, {0: q}) is expected
+    with pytest.raises(ValueError):
+        checker.set_carrying(0, True, 0.05)  # larger than the sphere was built for
 
 
 def test_a_carried_apple_is_checked_only_while_carrying():
@@ -217,14 +264,12 @@ def brute_force_gap(scene, checker, carrying=()):
     world += list(scene.vehicle_geoms)
     fromto = np.zeros(6)
     closest = np.inf
-    for a in arm_geoms:
-        for w in world:
-            if not mujoco_skips(m, a, w):
-                dist = mujoco.mj_geomDistance(m, d, a, w, 1.0, fromto)
-                closest = min(closest, dist - scene.layout.clearance)
-    for a, b in itertools.combinations(arm_geoms, 2):
+    pairs = [(a, w) for a in arm_geoms for w in world]
+    pairs += list(itertools.combinations(arm_geoms, 2))
+    for a, b in pairs:
         if not mujoco_skips(m, a, b):
-            closest = min(closest, mujoco.mj_geomDistance(m, d, a, b, 1.0, fromto))
+            dist = mujoco.mj_geomDistance(m, d, a, b, 1.0, fromto)
+            closest = min(closest, dist - m.geom_margin[a] - m.geom_margin[b])
     return closest
 
 

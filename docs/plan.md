@@ -75,13 +75,16 @@ harvest time by 45% on a moving asparagus harvester (Zhang 2025).
 | Obstacles | Capsules: trellis wires every 0.5 m, a trunk every 0.9 m, limbs trained along the wires, and short side shoots growing toward the aisle. Sizes are typical values chosen by eye, not measured. |
 | Branch density | An experiment setting: sparse, typical, dense (limb probability and shoots per metre) |
 | Neighboring apples | Not obstacles (nudging is tolerated in real orchards) |
-| Clearance | Arms, tool and a carried apple keep 2 cm from obstacles, the ground and the vehicle (the margin for sensing and timing error on a real robot). A carried apple is checked as the largest apple size. |
-| Arm speed | Rated UR5e joint speeds (180°/s) with moderate acceleration so a held apple stays on the cup; one setting scales it down |
-| Pull time | Random, uniform 0.5–2 s, unknown until it ends. The planner assumes 1.25 s and pushes later trips back when a pull runs long; if the apple leaves reach first, the arm lets go and the apple is missed (or left for the other arm). |
-| Trips past moving branches | The arm travels through the open aisle, planned in the vehicle's frame (vehicle, bin and arms only). It enters the canopy only for the short straight approach, pull and retreat, which follow the apple and are checked against the moving row. A final check replays the whole timed trip against the moving row; the trip is retried if anything hits. |
+| Clearance | The arm and tool keep 2 cm from obstacles, the ground and the vehicle (the margin for sensing and timing error on a real robot). Choosing what to try (windows, travel to an apple) keeps 3 mm more, so a motion planned right at the limit is never refused on the way back for a hair's breadth; the way back and safety replays check the true 2 cm. Arm parts (the arm's own) only count when they touch, as in MoveIt. A carried apple is checked at its true size with no clearance: it may brush past a branch, as it does when pulled out of a real tree (decided 2026-11-27). Against arm parts that check is lenient by up to 2 cm, so M2's arm-to-arm check must cover another arm's carried apple. |
+| Arm speed | Rated UR5e joint speeds (180°/s) and 6 rad/s² (about 3–5 m/s² at the cup, so a held apple stays on); one setting scales both down. TOPP-RA times paths against 92% of the acceleration limit because it enforces limits only at its grid points; tests check the result stays within 100%. |
+| Pull time | Random, uniform 0.5–2 s, unknown until it ends. The planner assumes 1.25 s when deciding whether a pull fits in a window. The arm must be able to back off before the window closes, even at its slowest retreat (plus 2 cm), so a pull still going at that point makes it let go: the apple is missed (or left for the other arm). In M1 the next trip is planned once the pull ends, during the return, so a long pull never invalidates a plan. During the pull the cup holds still on the apple. |
+| Trips past moving branches | The arm travels through the open aisle, planned in the vehicle's frame (vehicle, bin and arms only) with RRT-Connect and timed with TOPP-RA. It enters the canopy only along the straight approach line: at the standoff point (10 cm out) the cup eases from the vehicle's speed to a stop in the world (0.3 s), moves straight onto the apple (0.6 s), holds during the pull, moves straight back out 25 cm with the apple (0.8 s; 18 or 10 cm if the arm cannot reach that far), and eases back up to the vehicle's speed. So the retreat retraces poses the approach already checked. A final check replays every timed motion against the moving row (every 0.01 rad of joint motion and 2 mm of travel). If the replays keep failing, the fallback plans around a snapshot of the row where it will be (added 2026-11-27); a straight move too fast for the joints is retried 1.5× or 2× slower. |
+| Path planner | Our own RRT-Connect with shortcutting (decided 2026-11-27): OMPL's random seed can only be set once per process, so a single plan could not be repeated on its own. Each plan takes its own seeded generator and an iteration budget (3000; 30000 as a last resort on the way back), so the same seed always gives the same path on any computer. |
+| Release | The arm releases in the same posture (IK branch) it picked in when that posture can reach the bin, so it does not flip its elbow on the way back. The release takes 0.2 s; the apple is then placed in the bin. |
+| Single-arm scheduler (M1) | Earliest deadline first among apples the arm can start on within 1 s; apples that would need a wait come after, soonest first, so the arm never idles while another apple is ready. For each apple, modes are tried from the soonest landing; a posture the arm cannot release in counts as 2 s later. At most 3 apples are tried per decision. |
 | Vehicle | Constant speed per run. Continuous driving and stop-and-go are compared. |
 | Sensing | Exact apple positions, seen by a front camera about 1.5 m before they come within reach; the planner replans as new apples appear |
-| Planning time | The arm plans its next trip while doing the current one. Each plan gets a fixed budget of sim time and a fixed number of tries, so runs repeat exactly. Real planning time is recorded, and runs that go over budget are flagged. |
+| Planning time | The arm plans its next trip while doing the current one. Each plan gets a fixed budget of 0.3 s of sim time and a fixed number of tries, so runs repeat exactly. Real planning time is recorded, and runs that go over budget are flagged. In M1 about 10% of plans take longer than 0.3 s in Python (worst about 7 s, when fallbacks run); a real system would need a faster planner. |
 | Simulation | Kinematic MuJoCo: joints follow plans exactly; the vehicle pose is set directly |
 | Coordination ladder | Take turns (core), then path choices (stretch), then full rerouting (stretch) |
 
@@ -128,9 +131,11 @@ parallel on 24 cores.
 
 Kinematic arms; instant suction contact; exact apple positions (no leaves
 hiding apples); rigid branches; pull time drawn at random instead of
-simulated; the vehicle body is not checked against the row (the deck stays
-farther from the wall than any branch reaches, which a test checks). None of
-these is a shortcut that would stop the planner from running on a real robot.
+simulated; the cup holds still on the apple during the pull (no stem
+stretch); a released apple is placed straight in the bin; the vehicle body is
+not checked against the row (the deck stays farther from the wall than any
+branch reaches, which a test checks). None of these is a shortcut that would
+stop the planner from running on a real robot.
 
 ## Milestones
 
@@ -144,7 +149,7 @@ The intro/method and draft dates are guesses (the course dates aren't known).
 | # | Target | Milestone | Done when |
 |---|---|---|---|
 | M0 | Nov 27 | **Setup**: environment, library checks, paper skeleton, this plan | Tests pass, paper builds |
-| M1 | Nov 30 | **One arm harvests a moving wall**: row generator, vehicle + arm scene, IK checked against MuJoCo, collision checks (M1a); pick windows (M1b); trip planning (OMPL RRT-Connect + TOPP-RA), playback with suction and random pulls, a single-arm scheduler that picks the apple whose window closes soonest (M1c) | A clip of one arm picking apples from a moving wall; pick windows plotted for one row |
+| M1 | Nov 30 | **One arm harvests a moving wall**: row generator, vehicle + arm scene, IK checked against MuJoCo, collision checks (M1a); pick windows (M1b); trip planning (RRT-Connect + TOPP-RA), playback with suction and random pulls, a single-arm scheduler that picks the apple whose window closes soonest (M1c) | A clip of one arm picking apples from a moving wall; pick windows plotted for one row |
 | M2 | Dec 3 | **Two arms take turns**: arm-to-arm conflict check on timed trips, bin time slots, safe waiting poses, the take-turns planner with replanning, the baselines (fixed zones, interlock, wait outside the shared zone, obstacle-blind, stop-and-go). Intro + method section due (guess). | A clip of two arms sharing the overlap without contact; all baselines run |
 | M3 | Dec 7 | **Experiments v1**: parallel runner, metrics, the speed bisection, first plots | Plots from a small sweep |
 | M4 | Dec 10 | **Draft for peer review**: full sweep v1, results figures, a clip per method | The draft has real results |
@@ -164,28 +169,31 @@ src/harvest/
   kinematics.py     analytic IK (ur-analytic-ik) matched to the MuJoCo model's frames
   collision.py      collision queries through MuJoCo
   windows.py        obstacle-aware pick windows
-  trips.py          bin -> apple -> bin motions: OMPL RRT-Connect + TOPP-RA
+  rrt.py            RRT-Connect and shortcutting (own implementation, seeded per plan)
+  trips.py          bin -> apple -> bin motions: RRT-Connect + TOPP-RA, timed replays
   coordination.py   arm-to-arm conflict checks on timed trips, bin time slots
-  planners/         take_turns, fixed_zones, interlock, wait_outside, obstacle_blind, stop_and_go
+  planners/         soonest_closing (M1); take_turns, fixed_zones, interlock, wait_outside,
+                    obstacle_blind, stop_and_go
   sim.py            kinematic playback, suction, random pull times
   metrics.py        metrics and the speed bisection
   render.py         video clips (headless, EGL)
 scripts/            run experiments, make figures, render clips (render_scene.py: a picture of
-                    the scene; plot_windows.py: the pick windows of one row)
+                    the scene; plot_windows.py: the pick windows of one row;
+                    run_single_arm.py: one arm harvests a row, with a clip)
 tests/              tests for every module
 paper/              LaTeX (IEEE conference format)
 ```
 
 ## Libraries
 
-All of these are checked by `tests/test_environment.py`.
+All of these (except our own planner) are checked by `tests/test_environment.py`.
 
 | Need | Library |
 |---|---|
 | Simulation, collision checks, rendering | MuJoCo 4.0 (headless rendering via `MUJOCO_GL=egl`) |
 | UR5e model | MuJoCo Menagerie, copied into `assets/` |
 | Inverse kinematics | `ur-analytic-ik` (closed form, all 8 solutions) |
-| Path planning | OMPL 2.0 (RRT-Connect) |
+| Path planning | Our own RRT-Connect (`rrt.py`); OMPL was dropped, see "Path planner" above |
 | Motion timing | TOPP-RA |
 | Video | imageio + ffmpeg |
 | Tests | pytest, Hypothesis |

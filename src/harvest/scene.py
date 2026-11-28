@@ -12,8 +12,24 @@ Collision classes (MuJoCo contype / conaffinity bits):
     ARM       arm links, the suction tool, a carried apple: collide with obstacles, the
               vehicle and arms (the arm's own links included; MuJoCo skips parent-child
               link pairs, which touch at every joint by construction)
-Apples on the tree collide with nothing. Obstacle and vehicle geoms carry the clearance as
-their contact margin, so any contact with an arm geom means the gap is below the clearance.
+Apples on the tree collide with nothing.
+
+Clearance. MuJoCo reports a contact when two geoms are closer than the *sum* of their
+margins (tests/test_collision.py pins this down). Obstacles, the ground and the vehicle
+carry the clearance as their margin and arm geoms none, so a contact between an arm and
+those means the gap is below the clearance, while arm parts (the arm's own, or another
+arm's) only count when they touch. A carried apple is checked with no clearance: its sphere
+has no margin and is a clearance smaller than the apple, so a contact with an obstacle or
+the vehicle means the apple's real surface touches it. (Against an arm part this is
+lenient: the apple could overlap it by up to the clearance. Only another arm can come
+there; the arm-to-arm check in M2 must cover it.)
+
+Planning buffer. The model is compiled with `planning_clearance` (the clearance plus a few
+millimetres) as the margin: everything that decides what to try (pick windows, travel to
+an apple) keeps that much room. A strict CollisionChecker shrinks the margins to the true
+clearance for checks that must not be refused for a hair's breadth: the way back from an
+apple, and independent safety replays. Without the buffer, a motion planned right at the
+clearance could fail a replay sampled at slightly different points.
 """
 
 from __future__ import annotations
@@ -39,8 +55,8 @@ class ToolConfig:
 
     length: float = 0.15  # flange to cup lip
     radius: float = 0.03
-    # A carried apple is checked as a sphere of this radius in front of the cup (the largest
-    # apple the row generator makes, so the check is never optimistic).
+    # Largest apple the cup may carry (the row generator's largest). The carried-apple
+    # sphere is built at this size and shrunk to the real apple at run time.
     carried_apple_radius: float = 0.0425
 
 
@@ -62,6 +78,7 @@ class HarvesterLayout:
     bin_offset: float = 0.6  # base axis to bin centre, away from the wall
     drop_height: float = 0.15  # cup lip above the bin rim when releasing
     clearance: float = 0.02  # required gap between arm and obstacles / vehicle
+    planning_buffer: float = 0.003  # extra room kept when choosing what to try
     tool: ToolConfig = ToolConfig()
 
     def arm_mount(self, arm: int) -> np.ndarray:
@@ -70,6 +87,10 @@ class HarvesterLayout:
             raise ValueError(f"arm {arm} not in layout with {self.n_arms} arms")
         x = ((self.n_arms - 1) / 2 - arm) * self.arm_spacing
         return np.array([x, -self.base_distance, self.base_height])
+
+    @property
+    def planning_clearance(self) -> float:
+        return self.clearance + self.planning_buffer
 
     @property
     def deck_height(self) -> float:
@@ -142,7 +163,7 @@ class Scene:
 # ------------------------------------------------------------------ building
 
 
-def _ur5e_spec(tool: ToolConfig) -> mujoco.MjSpec:
+def _ur5e_spec(tool: ToolConfig, clearance: float) -> mujoco.MjSpec:
     """Menagerie UR5e with UR's exact link lengths, a suction tool and our collision bits."""
     spec = mujoco.MjSpec.from_file(str(UR5E_XML))
     spec.meshdir = str(UR5E_XML.parent / spec.meshdir)  # absolute, so attaching keeps it
@@ -196,11 +217,16 @@ def _ur5e_spec(tool: ToolConfig) -> mujoco.MjSpec:
         conaffinity=0,
         group=2,
     )
+    # A carried apple may come right up to an obstacle or the vehicle but not into it: no
+    # clearance. The sphere has no margin and is a clearance smaller than the apple
+    # (obstacles and the vehicle have the clearance as margin), so a contact means the
+    # apple's real surface touches. CollisionChecker.set_carrying sizes it to the apple.
     tool_body.add_geom(
         name="carried_apple",
         type=mujoco.mjtGeom.mjGEOM_SPHERE,
-        size=[tool.carried_apple_radius, 0, 0],
+        size=[tool.carried_apple_radius - clearance, 0, 0],
         pos=[0, 0, tool.length + tool.carried_apple_radius],
+        margin=0.0,
         rgba=[0.8, 0.1, 0.1, 0],
         # Compiled as collidable on purpose: MuJoCo's per-body bounding boxes only cover
         # geoms that can collide at compile time, so a geom switched on later would be
@@ -236,7 +262,7 @@ def build_scene(
     M1 uses `arms=[0]`: the front arm alone, where it sits in the two-arm layout.
     """
     arms = tuple(range(layout.n_arms)) if arms is None else tuple(arms)
-    clearance = layout.clearance
+    clearance = layout.planning_clearance  # compiled margin; strict checkers shrink it
 
     spec = mujoco.MjSpec()
     spec.modelname = "harvest"
@@ -358,6 +384,11 @@ def build_scene(
     vehicle.add_camera(
         name="overview", pos=cam_pos, quat=_look_at(cam_pos, [0.0, -0.3, 1.3]), fovy=60
     )
+    front = layout.arm_mount(0)
+    cam_pos = front + np.array([0.9, -1.9, 0.9])
+    vehicle.add_camera(
+        name="front arm", pos=cam_pos, quat=_look_at(cam_pos, front + [0.0, 0.45, 0.2]), fovy=55
+    )
 
     # ---- the arms
     for arm in arms:
@@ -375,7 +406,7 @@ def build_scene(
         frame = vehicle.add_frame(pos=mount)
         # Menagerie's base body is turned 180 degrees about z inside this frame, which makes
         # the frame itself the ur_analytic_ik base frame (see kinematics.py).
-        frame.attach_body(_ur5e_spec(layout.tool).body("base"), f"arm{arm}/", "")
+        frame.attach_body(_ur5e_spec(layout.tool, clearance).body("base"), f"arm{arm}/", "")
 
     model = spec.compile()
     return _index(model, layout, row, arms)
@@ -445,7 +476,7 @@ def _index(model, layout, row, arms) -> Scene:
     apple_mocap = np.array(
         [model.body_mocapid[model.body(f"apple{i}").id] for i in range(n_apples)], dtype=int
     )
-    cameras = {name: model.camera(name).id for name in ("chase", "overview")}
+    cameras = {name: model.camera(name).id for name in ("chase", "overview", "front arm")}
 
     return Scene(
         model=model,

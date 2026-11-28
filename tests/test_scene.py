@@ -124,7 +124,7 @@ def test_collision_bits_only_pair_arms_with_things(scene):
     for g in world_geoms:
         assert m.geom_contype[g] in (OBSTACLE, VEHICLE)
         assert m.geom_conaffinity[g] == 0
-        assert m.geom_margin[g] == pytest.approx(scene.layout.clearance)
+        assert m.geom_margin[g] == pytest.approx(scene.layout.planning_clearance)
     for i, g1 in enumerate(world_geoms):  # obstacles, ground and vehicle never pair up
         for g2 in world_geoms[i + 1 :]:
             assert not collides(m, g1, g2)
