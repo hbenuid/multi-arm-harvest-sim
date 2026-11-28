@@ -9,7 +9,6 @@ dependencies = [
     "matplotlib>=3.11.2",
     "mujoco>=4.0.1",
     "numpy>=2.5.5",
-    "ompl>=2.0.1",
     "scipy>=1.18.1",
     "toppra>=0.6.11",
     "ur-analytic-ik>=0.1.0.post3",
