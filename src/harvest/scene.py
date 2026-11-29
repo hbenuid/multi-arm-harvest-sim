@@ -22,7 +22,8 @@ arm's) only count when they touch. A carried apple is checked with no clearance:
 has no margin and is a clearance smaller than the apple, so a contact with an obstacle or
 the vehicle means the apple's real surface touches it. (Against an arm part this is
 lenient: the apple could overlap it by up to the clearance. Only another arm can come
-there; the arm-to-arm check in M2 must cover it.)
+there, and collision.ArmGapChecker keeps another arm, and the apple it carries, the full
+clearance away.)
 
 Planning buffer. The model is compiled with `planning_clearance` (the clearance plus a few
 millimetres) as the margin: everything that decides what to try (pick windows, travel to
@@ -47,6 +48,15 @@ from harvest.paths import UR5E_XML
 OBSTACLE = 1
 VEHICLE = 2
 ARM = 4
+
+JOINT_NAMES = (
+    "shoulder_pan_joint",
+    "shoulder_lift_joint",
+    "elbow_joint",
+    "wrist_1_joint",
+    "wrist_2_joint",
+    "wrist_3_joint",
+)
 
 
 @dataclass(frozen=True)
@@ -77,6 +87,10 @@ class HarvesterLayout:
     bin_size: tuple[float, float, float] = (0.6, 0.5, 0.35)  # along row, across, height
     bin_offset: float = 0.6  # base axis to bin centre, away from the wall
     drop_height: float = 0.15  # cup lip above the bin rim when releasing
+    # Where an idle arm parks when it is in another arm's way: the cup, pointing down, this
+    # far from its base (outward along the row, away from the wall, up). Outward is away
+    # from the other arms; see park_point.
+    park_offset: tuple[float, float, float] = (0.4, -0.35, 0.15)
     clearance: float = 0.02  # required gap between arm and obstacles / vehicle
     planning_buffer: float = 0.003  # extra room kept when choosing what to try
     tool: ToolConfig = ToolConfig()
@@ -108,10 +122,27 @@ class HarvesterLayout:
             [0.0, -self.base_distance - self.bin_offset, self.deck_height + self.bin_size[2]]
         )
 
-    @property
-    def drop_point(self) -> np.ndarray:
-        """Where the cup lip is when an arm releases an apple (vehicle frame)."""
-        return self.bin_center + np.array([0.0, 0.0, self.drop_height])
+    def drop_point(self, arm: int) -> np.ndarray:
+        """Where the cup lip is when arm `arm` releases an apple (vehicle frame).
+
+        Each arm drops over its own share of the bin: the bin's length is split evenly
+        between the arms, front arm frontmost, and the arm drops over the middle of its
+        share. With two arms that is 15 cm either side of the bin's centre, so the arms
+        rarely meet at the bin (the arm-to-arm check covers the times they do).
+        """
+        self.arm_mount(arm)  # validates the index
+        share = self.bin_size[0] / self.n_arms
+        x = ((self.n_arms - 1) / 2 - arm) * share
+        return self.bin_center + np.array([x, 0.0, self.drop_height])
+
+    def outward(self, arm: int) -> float:
+        """+1 for arms in the front half, -1 in the rear half, 0 for a middle arm."""
+        return float(np.sign(self.arm_mount(arm)[0]))
+
+    def park_point(self, arm: int) -> np.ndarray:
+        """Where the cup lip is when the arm is parked out of the other arms' way."""
+        dx, dy, dz = self.park_offset
+        return self.arm_mount(arm) + np.array([self.outward(arm) * dx, dy, dz])
 
 
 @dataclass
@@ -145,9 +176,15 @@ class Scene:
         out[:3, 3] -= self.layout.arm_mount(arm) + np.array([vehicle_x, 0.0, 0.0])
         return out
 
-    def release_pose(self, vehicle_x: float) -> np.ndarray:
-        """World pose (4x4) of the cup lip over the bin, pointing down, when releasing."""
-        pose = pick_pose(self.layout.drop_point, 0.0, [0.0, 0.0, -1.0])
+    def release_pose(self, arm: int, vehicle_x: float) -> np.ndarray:
+        """World pose (4x4) of an arm's cup lip over its share of the bin, pointing down."""
+        pose = pick_pose(self.layout.drop_point(arm), 0.0, [0.0, 0.0, -1.0])
+        pose[0, 3] += vehicle_x
+        return pose
+
+    def park_pose(self, arm: int, vehicle_x: float) -> np.ndarray:
+        """World pose (4x4) of an arm's cup lip when parked, pointing down."""
+        pose = pick_pose(self.layout.park_point(arm), 0.0, [0.0, 0.0, -1.0])
         pose[0, 3] += vehicle_x
         return pose
 
@@ -430,19 +467,11 @@ def _index(model, layout, row, arms) -> Scene:
                 p = model.body_parentid[p]
         return out
 
-    joint_names = [
-        "shoulder_pan_joint",
-        "shoulder_lift_joint",
-        "elbow_joint",
-        "wrist_1_joint",
-        "wrist_2_joint",
-        "wrist_3_joint",
-    ]
     arm_qadr, tcp_site, flange_site, arm_geoms, carried = {}, {}, {}, {}, {}
     for arm in arms:
         p = f"arm{arm}/"
         arm_qadr[arm] = np.array(
-            [model.jnt_qposadr[model.joint(p + j).id] for j in joint_names], dtype=int
+            [model.jnt_qposadr[model.joint(p + j).id] for j in JOINT_NAMES], dtype=int
         )
         tcp_site[arm] = model.site(p + "tcp").id
         flange_site[arm] = model.site(p + "flange").id

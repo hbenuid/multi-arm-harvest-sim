@@ -11,7 +11,17 @@ import mujoco
 import numpy as np
 import pytest
 
-from harvest.collision import CollisionChecker, release_configuration, safe_ik
+from harvest.collision import (
+    ArmGapChecker,
+    CollisionChecker,
+    idle_limit_y,
+    lever_bounds,
+    parking_configuration,
+    release_configuration,
+    release_configurations,
+    safe_ik,
+    wall_side_extent,
+)
 from harvest.kinematics import JOINT_LOWER, JOINT_UPPER, approach_directions, pick_pose
 from harvest.orchard import Capsule, Row, RowConfig
 from harvest.scene import HarvesterLayout, build_scene
@@ -178,43 +188,264 @@ def test_an_arm_hitting_itself_is_caught(bare_scene):
         assert any(c.geom1.startswith("arm0/") and c.geom2.startswith("arm0/") for c in contacts)
 
 
-def test_two_arms_at_the_bin_at_once_collide(bare_scene):
+def releases(scene, arm):
+    return release_configurations(CollisionChecker(scene, arms=[arm]), arm)
+
+
+def cross_arm(contacts):
+    """Contacts between two different arms (geoms are named arm0/..., arm1/...)."""
+    return [
+        c
+        for c in contacts
+        if c.geom1.startswith("arm") and c.geom2.startswith("arm") and c.geom1[:5] != c.geom2[:5]
+    ]
+
+
+def test_two_arms_can_release_at_once_over_their_own_shares_of_the_bin(bare_scene):
     q = {
         arm: release_configuration(CollisionChecker(bare_scene, arms=[arm]), arm) for arm in (0, 1)
     }
-    both = CollisionChecker(bare_scene)
-    contacts = both.contacts(0.0, q)
-    assert any(
-        c.geom1.startswith("arm0/")
-        and c.geom2.startswith("arm1/")
-        or c.geom1.startswith("arm1/")
-        and c.geom2.startswith("arm0/")
-        for c in contacts
-    )
-    for arm in (0, 1):  # each alone is fine
-        assert not CollisionChecker(bare_scene, arms=[arm]).in_collision(0.0, {arm: q[arm]})
+    for strict in (True, False):
+        assert not ArmGapChecker(bare_scene, strict=strict).in_conflict(q)
+    assert not CollisionChecker(bare_scene).in_collision(0.0, q)
+
+
+def test_some_release_postures_still_clash_so_the_bin_stays_checked(bare_scene):
+    # In some IK branches a wrist sticks out toward the other arm's drop spot.
+    gaps = ArmGapChecker(bare_scene, strict=True)
+    clashing = [
+        {0: q0, 1: q1}
+        for q0 in releases(bare_scene, 0).values()
+        for q1 in releases(bare_scene, 1).values()
+        if gaps.in_conflict({0: q0, 1: q1})
+    ]
+    assert clashing
+    touching = [q for q in clashing if gaps.gap(q) < 0]
+    assert touching
+    assert cross_arm(CollisionChecker(bare_scene).contacts(0.0, touching[0]))
 
 
 def test_switched_off_arms_are_ignored(bare_scene):
-    q = {
-        arm: release_configuration(CollisionChecker(bare_scene, arms=[arm]), arm) for arm in (0, 1)
-    }
+    gaps = ArmGapChecker(bare_scene, strict=True)
+    q = next(
+        {0: q0, 1: q1}
+        for q0 in releases(bare_scene, 0).values()
+        for q1 in releases(bare_scene, 1).values()
+        if gaps.gap({0: q0, 1: q1}) < 0
+    )
+    assert CollisionChecker(bare_scene).in_collision(0.0, q)
     assert not CollisionChecker(bare_scene, arms=[0]).in_collision(0.0, q)
+    assert not ArmGapChecker(bare_scene, arms=[0]).in_conflict(q)
     with pytest.raises(ValueError):
         CollisionChecker(bare_scene, arms=[2])
     with pytest.raises(ValueError):
         CollisionChecker(bare_scene, arms=[0]).set_carrying(1, True)
+    with pytest.raises(ValueError):
+        ArmGapChecker(bare_scene, arms=[0]).set_carrying(1, 0.04)
 
 
-def test_release_configuration_reaches_the_drop_point_elbow_up(bare_scene):
+def test_release_configuration_reaches_the_arms_own_drop_point_elbow_up(bare_scene):
     for arm in bare_scene.arms:
         checker = CollisionChecker(bare_scene, arms=[arm])
         q = release_configuration(checker, arm)
         assert not checker.in_collision(0.0, {arm: q})
         pose = bare_scene.mount_pose(arm, 0.0) @ bare_scene.kinematics.fk(q)
-        np.testing.assert_allclose(pose, bare_scene.release_pose(0.0), atol=1e-9)
+        np.testing.assert_allclose(pose, bare_scene.release_pose(arm, 0.0), atol=1e-9)
         elbow = checker.data.xpos[bare_scene.model.body(f"arm{arm}/forearm_link").id]
         assert elbow[2] > bare_scene.layout.base_height + 0.3
+
+
+# ------------------------------------------------------------------ where an idle arm waits
+
+
+def surface_points(model, data, g, n=24, pad=0.0):
+    """Points on the surface of a capsule, cylinder or sphere geom (radius grown by `pad`),
+    in the world."""
+    kind = int(model.geom_type[g])
+    r = model.geom_size[g, 0] + pad
+    h = 0.0 if kind == int(mujoco.mjtGeom.mjGEOM_SPHERE) else model.geom_size[g, 1]
+    rot, center = data.geom_xmat[g].reshape(3, 3), data.geom_xpos[g]
+    rng = np.random.default_rng(g)
+    out = []
+    for _ in range(n):
+        u = rng.normal(size=3)
+        u /= np.linalg.norm(u)
+        if kind == int(mujoco.mjtGeom.mjGEOM_CYLINDER):
+            side = np.array([u[0], u[1], 0.0]) / max(np.linalg.norm(u[:2]), 1e-9)
+            out.append([r * side[0], r * side[1], rng.uniform(-h, h)])  # the side
+            out.append([r * u[0], r * u[1], h * np.sign(u[2])])  # inside an end disk
+        else:
+            out.append([0.0, 0.0, h * np.sign(u[2])] + r * u)
+    return center + np.array(out) @ rot.T
+
+
+def test_wall_side_extent_bounds_every_point_of_the_arm_tightly(bare_scene):
+    rng = np.random.default_rng(5)
+    checker = CollisionChecker(bare_scene, arms=[0])
+    m, d = checker.model, checker.data
+    for carrying in (False, True):
+        checker.set_carrying(0, carrying)
+        for _ in range(40):
+            q = rng.uniform(JOINT_LOWER, JOINT_UPPER)
+            extent = wall_side_extent(checker, 0, q)
+            geoms = list(bare_scene.arm_geoms[0]) + (
+                [bare_scene.carried_geom[0]] if carrying else []
+            )
+            # The carried apple at its true size: its sphere is a clearance smaller.
+            pad = {bare_scene.carried_geom[0]: checker.clearance}
+            top = max(surface_points(m, d, g, pad=pad.get(g, 0.0))[:, 1].max() for g in geoms)
+            # An upper bound, loose only by the ends of the two cylinders (tool radius).
+            assert top <= extent + 1e-9
+            assert extent - top < 0.035
+    checker.set_carrying(0, False)
+
+
+def test_every_waiting_pose_is_out_of_reach_of_any_row(bare_scene):
+    # An idle arm holds still while the row slides past, so it must be out of the row's
+    # reach entirely: behind idle_limit_y, which keeps the planning clearance from anything
+    # a row can grow.
+    limit = idle_limit_y(bare_scene)
+    assert limit <= -(RowConfig().aisle_reach + bare_scene.layout.clearance)
+    for arm in bare_scene.arms:
+        checker = CollisionChecker(bare_scene, arms=[arm])
+        poses = list(releases(bare_scene, arm).values()) + [parking_configuration(checker, arm)]
+        for q in poses:
+            assert wall_side_extent(checker, arm, q) <= limit
+
+
+def test_parking_poses_are_safe_and_on_the_outer_side(bare_scene):
+    for arm in bare_scene.arms:
+        checker = CollisionChecker(bare_scene, arms=[arm], strict=True)
+        q = parking_configuration(CollisionChecker(bare_scene, arms=[arm]), arm)
+        assert not checker.in_collision(0.0, {arm: q})
+        cup = bare_scene.mount_pose(arm, 0.0) @ bare_scene.kinematics.fk(q)
+        np.testing.assert_allclose(cup, bare_scene.park_pose(arm, 0.0), atol=1e-9)
+        mount_x = bare_scene.layout.arm_mount(arm)[0]
+        assert np.sign(cup[0, 3] - mount_x) == np.sign(mount_x)  # away from the other arm
+
+
+def test_a_parked_arm_is_out_of_the_way_of_the_other_at_the_bin_or_parked(bare_scene):
+    # Parking is where an idle arm goes when it is in the way, so the other arm must be
+    # able to release in any posture, or park, next to it.
+    gaps = ArmGapChecker(bare_scene)  # the planning clearance
+    for arm, other in ((0, 1), (1, 0)):
+        parked = parking_configuration(CollisionChecker(bare_scene, arms=[arm]), arm)
+        others = list(releases(bare_scene, other).values())
+        others.append(parking_configuration(CollisionChecker(bare_scene, arms=[other]), other))
+        for q in others:
+            assert gaps.gap({arm: parked, other: q}) > gaps.clearance + 0.1
+
+
+# ------------------------------------------------------------------ arm to arm
+
+
+@pytest.mark.parametrize(
+    ("strict", "gap", "expected"),
+    [
+        (True, CLEARANCE - 0.0005, True),
+        (True, CLEARANCE + 0.0005, False),
+        (False, PLANNING - 0.0005, True),
+        (False, PLANNING + 0.0005, False),
+        (True, 0.0, True),
+        (True, -0.01, True),
+        (True, 0.2, False),
+    ],
+)
+def test_two_arms_count_exactly_when_closer_than_the_clearance(
+    bare_scene, facing_cups, strict, gap, expected
+):
+    q = facing_cups(gap)
+    checker = ArmGapChecker(bare_scene, strict=strict)
+    assert checker.in_conflict(q) is expected
+    assert checker.gap(q) == pytest.approx(gap, abs=1e-6)
+    # The ordinary checker only counts arms that touch.
+    assert CollisionChecker(bare_scene).in_collision(0.0, q) is (gap < 0)
+
+
+@pytest.mark.parametrize("radius", [0.035, 0.0425])
+@pytest.mark.parametrize(
+    ("gap", "expected"), [(CLEARANCE - 0.0005, True), (CLEARANCE + 0.0005, False)]
+)
+def test_a_carried_apple_keeps_the_clearance_from_the_other_arm(
+    bare_scene, facing_cups, radius, gap, expected
+):
+    # The apple on arm 0's cup faces arm 1's cup lip.
+    q = facing_cups(gap, r0=radius)
+    checker = ArmGapChecker(bare_scene, strict=True)
+    checker.set_carrying(0, radius)
+    assert checker.closest(q)[1:] == ("arm0/carried_apple", "arm1/tool")
+    assert checker.in_conflict(q) is expected
+    checker.set_carrying(0, None)  # without the apple the arms are far apart
+    assert checker.gap(q) > 2 * radius
+    with pytest.raises(ValueError):
+        checker.set_carrying(0, 0.05)  # larger than the tool may carry
+
+
+def test_two_carried_apples_keep_the_clearance_from_each_other(bare_scene, facing_cups):
+    for gap, expected in ((CLEARANCE - 0.0005, True), (CLEARANCE + 0.0005, False)):
+        q = facing_cups(gap, r0=0.04, r1=0.03)
+        checker = ArmGapChecker(bare_scene, strict=True)
+        checker.set_carrying(0, 0.04)
+        checker.set_carrying(1, 0.03)
+        assert checker.gap(q) == pytest.approx(gap, abs=1e-6)
+        assert checker.in_conflict(q) is expected
+
+
+def test_the_arm_check_measures_every_pair_across_arms_and_none_within_one(bare_scene):
+    checker = ArmGapChecker(bare_scene)
+    a, b = (list(bare_scene.arm_geoms[arm]) for arm in (0, 1))
+    assert sorted(checker.pairs()) == sorted((ga, gb) for ga in a for gb in b)
+    checker.set_carrying(0, 0.04)
+    assert len(checker.pairs()) == (len(a) + 1) * len(b)
+    # An arm jammed into itself is the ordinary checker's business, not this one's.
+    mount = bare_scene.layout.arm_mount(0)
+    pose = pick_pose(mount + [0.05, 0.0, 0.15], 0.0, [-1.0, 0.0, 0.0])
+    jammed = bare_scene.kinematics.ik(bare_scene.to_mount(0, 0.0, pose))[0].q
+    far = parking_configuration(CollisionChecker(bare_scene, arms=[1]), 1)
+    assert not ArmGapChecker(bare_scene).in_conflict({0: jammed, 1: far})
+
+
+def test_the_arm_check_agrees_with_mujocos_contacts_for_random_configurations(bare_scene):
+    # Two independent ways of finding arms that touch: MuJoCo's collision pipeline (with
+    # its broadphase) and the pairwise distances the arm check uses.
+    rng = np.random.default_rng(13)
+    ordinary = CollisionChecker(bare_scene)
+    gaps = ArmGapChecker(bare_scene, strict=True)
+    tried = touching = 0
+    for _ in range(400):
+        q = {arm: rng.uniform(JOINT_LOWER, JOINT_UPPER) for arm in (0, 1)}
+        gap = gaps.gap(q)
+        if abs(gap) < 1e-4:
+            continue
+        tried += 1
+        touching += gap < 0
+        assert bool(cross_arm(ordinary.contacts(0.0, q))) is (gap < 0)
+    assert tried > 350 and 0 < touching < tried
+
+
+def test_lever_bounds_cap_how_far_any_point_of_the_arm_moves(bare_scene):
+    rng = np.random.default_rng(17)
+    checker = CollisionChecker(bare_scene, arms=[0])
+    checker.set_carrying(0, True)  # the largest apple
+    m, d = checker.model, checker.data
+    levers = lever_bounds(bare_scene, 0)
+    geoms = list(bare_scene.arm_geoms[0]) + [bare_scene.carried_geom[0]]
+    worst = 0.0
+    for _ in range(200):
+        q = rng.uniform(JOINT_LOWER, JOINT_UPPER)
+        dq = rng.normal(size=6) * rng.choice([1e-3, 1e-2, 0.2])
+        checker.set_state(0.0, {0: q})
+        mujoco.mj_kinematics(m, d)
+        before = np.vstack([surface_points(m, d, g) for g in geoms])
+        checker.set_state(0.0, {0: q + dq})
+        mujoco.mj_kinematics(m, d)
+        after = np.vstack([surface_points(m, d, g) for g in geoms])
+        moved = np.linalg.norm(after - before, axis=1).max()
+        bound = levers @ np.abs(dq)
+        assert moved <= bound + 1e-9
+        worst = max(worst, moved / bound)
+    assert worst > 0.3  # a bound, but not a wildly loose one
+    checker.set_carrying(0, False)
 
 
 def test_safe_ik_returns_only_safe_exact_solutions(scene, row):

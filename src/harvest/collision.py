@@ -35,7 +35,12 @@ import mujoco
 import numpy as np
 
 from harvest.kinematics import IKSolution
-from harvest.scene import ARM, OBSTACLE, VEHICLE, Scene
+from harvest.orchard import RowConfig
+from harvest.scene import ARM, JOINT_NAMES, OBSTACLE, VEHICLE, Scene
+
+SPHERE = int(mujoco.mjtGeom.mjGEOM_SPHERE)
+CAPSULE = int(mujoco.mjtGeom.mjGEOM_CAPSULE)
+CYLINDER = int(mujoco.mjtGeom.mjGEOM_CYLINDER)
 
 
 @dataclass(frozen=True)
@@ -193,31 +198,225 @@ def safe_ik(
 
 
 def release_configurations(checker: CollisionChecker, arm: int) -> dict[int, np.ndarray]:
-    """Collision-free joint angles for the release pose, one per IK branch that has one.
+    """Collision-free joint angles for the arm's release pose, one per IK branch that has one.
 
     Releasing in the same branch (arm posture) the apple was picked in saves the arm a
     large reconfiguration, such as flipping its elbow, on the way back.
     """
     scene = checker.scene
-    return {s.branch: s.q for s in safe_ik(checker, arm, 0.0, scene.release_pose(0.0))}
+    return {s.branch: s.q for s in safe_ik(checker, arm, 0.0, scene.release_pose(arm, 0.0))}
 
 
-def release_configuration(checker: CollisionChecker, arm: int) -> np.ndarray:
-    """Joint angles for releasing an apple: cup over the bin, pointing down, elbow up.
-
-    Of the IK solutions for the release pose that are collision-free in `checker`, the one
-    with the highest elbow. The pose is fixed to the vehicle, so the vehicle position does
-    not matter. (Two arms cannot both be here at once; they share the bin.)
-    """
-    scene = checker.scene
-    elbow_body = scene.model.body(f"arm{arm}/forearm_link").id
+def _highest_elbow(checker: CollisionChecker, arm: int, solutions) -> np.ndarray | None:
+    elbow_body = checker.scene.model.body(f"arm{arm}/forearm_link").id
     best, best_z = None, -np.inf
-    for s in safe_ik(checker, arm, 0.0, scene.release_pose(0.0)):
+    for s in solutions:
         checker.set_state(0.0, {arm: s.q})
         mujoco.mj_kinematics(checker.model, checker.data)
         z = checker.data.xpos[elbow_body][2]
         if z > best_z:
             best, best_z = s.q, z
+    return best
+
+
+def release_configuration(checker: CollisionChecker, arm: int) -> np.ndarray:
+    """Joint angles for releasing an apple: cup over the arm's share of the bin, pointing
+    down, elbow up.
+
+    Of the IK solutions for the release pose that are collision-free in `checker`, the one
+    with the highest elbow. The pose is fixed to the vehicle, so the vehicle position does
+    not matter. Each arm has its own drop spot (HarvesterLayout.drop_point), so two arms
+    can release at the same time in most postures; the arm-to-arm check decides.
+    """
+    best = _highest_elbow(
+        checker, arm, safe_ik(checker, arm, 0.0, checker.scene.release_pose(arm, 0.0))
+    )
     if best is None:
         raise RuntimeError(f"arm {arm} cannot reach the release pose without a collision")
     return best
+
+
+def wall_side_extent(checker: CollisionChecker, arm: int, q) -> float:
+    """How close to the wall (largest y, vehicle frame) any part of the arm comes at q.
+
+    Exact for the capsules and spheres the arm is built from, and an upper bound for its
+    two cylinders (measured as the capsule around them). The carried apple counts, at its
+    true size, while the checker has it switched on. Vehicle position does not matter.
+    """
+    scene = checker.scene
+    checker.set_state(0.0, {arm: q})
+    mujoco.mj_kinematics(checker.model, checker.data)
+    geoms = list(scene.arm_geoms[arm])
+    if checker.carrying.get(arm):
+        geoms.append(scene.carried_geom[arm])
+    m, d = checker.model, checker.data
+    out = -np.inf
+    for g in geoms:
+        kind = int(m.geom_type[g])
+        r = m.geom_size[g, 0]
+        if g == scene.carried_geom[arm]:
+            r += checker.clearance  # its sphere is a clearance smaller (see set_carrying)
+        if kind == SPHERE:
+            h = 0.0
+        elif kind in (CAPSULE, CYLINDER):
+            h = m.geom_size[g, 1]
+        else:
+            raise ValueError(f"geom {m.geom(g).name}: type {kind} is not handled")
+        axis_y = d.geom_xmat[g].reshape(3, 3)[1, 2]
+        out = max(out, d.geom_xpos[g][1] + h * abs(axis_y) + r)
+    return float(out)
+
+
+def idle_limit_y(scene) -> float:
+    """An arm that waits still must stay behind this plane (vehicle frame y).
+
+    The row slides past an arm that holds still on the vehicle. Behind this plane nothing
+    the row can grow comes within the planning clearance (orchard.RowConfig.aisle_reach),
+    so a pose behind it is safe at every vehicle position, in every row.
+    """
+    config = scene.row.config if scene.row is not None else RowConfig()
+    return -(config.aisle_reach + scene.layout.planning_clearance)
+
+
+def parking_configuration(checker: CollisionChecker, arm: int) -> np.ndarray:
+    """Joint angles for parking an idle arm out of the other arms' way.
+
+    The cup points down over the deck on the arm's outer side (HarvesterLayout.park_point).
+    Of the IK solutions that are collision-free in `checker` and keep the whole arm behind
+    idle_limit_y (so the row can slide past it), the one with the highest elbow.
+    """
+    scene = checker.scene
+    limit = idle_limit_y(scene)
+    solutions = [
+        s
+        for s in safe_ik(checker, arm, 0.0, scene.park_pose(arm, 0.0))
+        if wall_side_extent(checker, arm, s.q) <= limit
+    ]
+    best = _highest_elbow(checker, arm, solutions)
+    if best is None:
+        raise RuntimeError(f"arm {arm} cannot reach its parking pose safely")
+    return best
+
+
+# ------------------------------------------------------------------ arm to arm
+
+
+def lever_bounds(scene: Scene, arm: int) -> np.ndarray:
+    """For each of the arm's six joints, a bound on how far any part of the arm beyond it
+    (links, tool, and a carried apple of the largest size) can be from its axis.
+
+    When joint j turns by dq_j, no point of the arm moves farther than
+    sum_j bound_j * |dq_j|, in any posture: each joint swings a point about its axis, at a
+    distance of at most bound_j. Built from the model's fixed offsets with the triangle
+    inequality, so it holds in every posture (tests/test_collision.py checks it).
+    """
+    m = scene.model
+    tool = scene.layout.tool
+    reach = {
+        g: float(np.linalg.norm(m.geom_pos[g]) + m.geom_rbound[g]) for g in scene.arm_geoms[arm]
+    }
+    # The carried apple sits on the cup axis, its centre one radius past the lip.
+    reach[scene.carried_geom[arm]] = tool.length + 2 * tool.carried_apple_radius
+    out = np.zeros(6)
+    for k, name in enumerate(JOINT_NAMES):
+        joint = m.joint(f"arm{arm}/{name}").id
+        body = m.jnt_bodyid[joint]
+        for g, r in reach.items():
+            path, b = 0.0, m.geom_bodyid[g]
+            while b != body and b > 0:
+                path += float(np.linalg.norm(m.body_pos[b]))
+                b = m.body_parentid[b]
+            if b == body:  # the geom is on this joint's body or beyond it
+                out[k] = max(out[k], float(np.linalg.norm(m.jnt_pos[joint])) + path + r)
+    return out
+
+
+class ArmGapChecker:
+    """The arm-to-arm check: how far apart different arms, and the apples they carry, are.
+
+    Two arms must stay the clearance apart (2 cm, the margin for sensing and timing error;
+    strict) or the planning clearance (a few millimetres more; for choosing what to try),
+    and so must an apple one of them carries, at its true size. An arm's own parts are the
+    CollisionChecker's job, as are obstacles and the vehicle.
+
+    Every pair of geoms on two different arms is measured on its own with MuJoCo's pairwise
+    distance function (mj_geomDistance): no broadphase, bounding box or skipped pair can
+    hide a contact, and the gap comes out exactly, which tells timed checks how far they
+    may step (coordination.first_clash). All arms ride on the vehicle, so its position
+    never matters here.
+    """
+
+    def __init__(self, scene, *, strict: bool = False, arms: Iterable[int] | None = None):
+        self.scene = scene
+        self.model = copy.deepcopy(scene.model)
+        self.data = mujoco.MjData(self.model)
+        self.arms = tuple(scene.arms if arms is None else arms)
+        unknown = set(self.arms) - set(scene.arms)
+        if unknown:
+            raise ValueError(f"arms {sorted(unknown)} are not in the scene")
+        self.strict = strict
+        self.clearance = scene.layout.clearance if strict else scene.layout.planning_clearance
+        self.carried: dict[int, float | None] = {arm: None for arm in self.arms}
+        self.levers = {arm: lever_bounds(scene, arm) for arm in self.arms}
+        self._fromto = np.zeros(6)
+        self._names = [
+            mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_GEOM, g) or f"geom{g}"
+            for g in range(self.model.ngeom)
+        ]
+
+    def set_carrying(self, arm: int, radius: float | None) -> None:
+        """The apple held in front of an arm's cup: its radius, or None for none."""
+        if arm not in self.arms:
+            raise ValueError(f"arm {arm} is not checked here")
+        if radius is not None:
+            tool = self.scene.layout.tool
+            if not 0 < radius <= tool.carried_apple_radius:
+                raise ValueError(
+                    f"apple radius {radius} is outside (0, {tool.carried_apple_radius}]"
+                )
+            g = self.scene.carried_geom[arm]
+            # True size (no shrinking: this pair check has no margins and no bounding boxes).
+            self.model.geom_size[g, 0] = radius
+            self.model.geom_rbound[g] = radius
+            self.model.geom_pos[g, 2] = tool.length + radius
+        self.carried[arm] = radius
+
+    def set_state(self, arm_q: Mapping[int, np.ndarray]) -> None:
+        for arm, q in arm_q.items():
+            self.data.qpos[self.scene.arm_qadr[arm]] = q
+
+    def _geoms(self, arm: int) -> list[int]:
+        out = list(self.scene.arm_geoms[arm])
+        if self.carried[arm] is not None:
+            out.append(self.scene.carried_geom[arm])
+        return out
+
+    def pairs(self) -> list[tuple[int, int]]:
+        """Every geom pair measured: one geom on each of two different arms."""
+        out = []
+        for i, a in enumerate(self.arms):
+            for b in self.arms[i + 1 :]:
+                out += [(ga, gb) for ga in self._geoms(a) for gb in self._geoms(b)]
+        return out
+
+    def closest(self, arm_q: Mapping[int, np.ndarray] = {}) -> tuple[float, str, str]:
+        """(gap, geom, geom): the smallest gap between two arms and the pair it is between.
+
+        Negative when they overlap. Gaps above 10 m are reported as 10 m.
+        """
+        self.set_state(arm_q)
+        mujoco.mj_kinematics(self.model, self.data)
+        best, pair = 10.0, (-1, -1)
+        for ga, gb in self.pairs():
+            gap = mujoco.mj_geomDistance(self.model, self.data, ga, gb, 10.0, self._fromto)
+            if gap < best:
+                best, pair = gap, (ga, gb)
+        names = tuple(self._names[g] if g >= 0 else "" for g in pair)
+        return float(best), names[0], names[1]
+
+    def gap(self, arm_q: Mapping[int, np.ndarray] = {}) -> float:
+        return self.closest(arm_q)[0]
+
+    def in_conflict(self, arm_q: Mapping[int, np.ndarray] = {}) -> bool:
+        """True if two arms (or a carried apple) are closer than the clearance."""
+        return self.gap(arm_q) < self.clearance

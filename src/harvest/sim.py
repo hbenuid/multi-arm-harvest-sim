@@ -32,6 +32,7 @@ from harvest.planners.soonest_closing import Travel, rank_candidates
 from harvest.scene import Scene
 from harvest.trips import (
     JointTrajectory,
+    Segment,
     TransitPlanner,
     TripSettings,
     hold_on_apple,
@@ -57,14 +58,6 @@ class RunSettings:
     window_margin: float = 0.02
     seed: int = 0
     trip: TripSettings = TripSettings()
-
-
-@dataclass
-class Segment:
-    kind: str  # plan, wait, transit out, approach, pull, retreat, transit back, release
-    traj: JointTrajectory
-    apple: int | None = None
-    carrying: bool = False
 
 
 @dataclass
@@ -123,13 +116,18 @@ class RunResult:
                 cup = self.cup_pose(t)
                 out[p.apple] = cup[:3, 3] + row.apple_radii[p.apple] * cup[:3, 2]
             else:  # lying in the bin, which moves with the vehicle
+                # Where it lands, below the arm's drop spot, on the arm's share of the bin.
                 bx, by, bz = layout.bin_size
+                share = bx / layout.n_arms
                 rng = np.random.default_rng([self.settings.seed, p.apple])
-                spot = rng.uniform([-bx / 2 + 0.06, -by / 2 + 0.06], [bx / 2 - 0.06, by / 2 - 0.06])
+                spot = rng.uniform(
+                    [-share / 2 + 0.06, -by / 2 + 0.06], [share / 2 - 0.06, by / 2 - 0.06]
+                )
+                drop = layout.drop_point(self.arm)
                 floor = layout.bin_center[2] - bz + 0.01 + row.apple_radii[p.apple]
                 out[p.apple] = [
-                    layout.bin_center[0] + spot[0] + self.vehicle_x(t),
-                    layout.bin_center[1] + spot[1],
+                    drop[0] + spot[0] + self.vehicle_x(t),
+                    drop[1] + spot[1],
                     floor + 0.02 * (k % 3),
                 ]
         return out
