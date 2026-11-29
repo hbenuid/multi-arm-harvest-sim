@@ -129,7 +129,9 @@ def test_a_picked_apple_rides_on_the_cup_then_lies_in_the_bin(setup, run):
         t_after = p.t_release + 1.0
         inside = run.apple_positions(t_after)[p.apple] - [run.vehicle_x(t_after), 0, 0]
         center, (bx, by, bz) = layout.bin_center, layout.bin_size
-        assert abs(inside[0] - center[0]) < bx / 2 and abs(inside[1] - center[1]) < by / 2
+        share = bx / layout.n_arms  # it lands on the arm's own share of the bin
+        drop = layout.drop_point(run.arm)
+        assert abs(inside[0] - drop[0]) < share / 2 and abs(inside[1] - center[1]) < by / 2
         assert center[2] - bz < inside[2] < center[2]
         np.testing.assert_allclose(
             run.apple_positions(p.t_detach - 0.1)[p.apple], scene.row.apples[p.apple]

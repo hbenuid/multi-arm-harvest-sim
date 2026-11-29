@@ -98,13 +98,45 @@ def test_the_deck_stays_clear_of_anything_the_row_can_grow():
         assert d.geom_xpos[g][1] + half_y <= layout.deck_edge_y + 1e-9
 
 
-def test_release_point_is_above_the_bin(scene):
+def test_each_arm_releases_over_its_own_share_of_the_bin(scene):
     layout = scene.layout
     rim = layout.bin_center
-    assert layout.drop_point[2] == pytest.approx(rim[2] + layout.drop_height)
-    pose = scene.release_pose(vehicle_x=3.0)
-    np.testing.assert_allclose(pose[:3, 2], [0, 0, -1])
-    np.testing.assert_allclose(pose[:3, 3], layout.drop_point + [3.0, 0, 0])
+    bx = layout.bin_size[0]
+    for arm in scene.arms:
+        drop = layout.drop_point(arm)
+        assert drop[2] == pytest.approx(rim[2] + layout.drop_height)
+        assert drop[1] == pytest.approx(rim[1])
+        pose = scene.release_pose(arm, vehicle_x=3.0)
+        np.testing.assert_allclose(pose[:3, 2], [0, 0, -1])
+        np.testing.assert_allclose(pose[:3, 3], drop + [3.0, 0, 0])
+    # Front arm frontmost, 15 cm either side of the centre.
+    np.testing.assert_allclose(
+        [layout.drop_point(a)[0] - rim[0] for a in (0, 1)], [bx / 4, -bx / 4], atol=1e-12
+    )
+    with pytest.raises(ValueError):
+        layout.drop_point(2)
+
+
+@pytest.mark.parametrize("n_arms", [1, 2, 3])
+def test_drop_spots_split_the_bin_evenly_and_stay_inside_it(n_arms):
+    layout = HarvesterLayout(n_arms=n_arms)
+    xs = np.array([layout.drop_point(a)[0] for a in range(n_arms)]) - layout.bin_center[0]
+    share = layout.bin_size[0] / n_arms
+    assert np.all(np.diff(xs) < 0)  # front to back, like the arms
+    np.testing.assert_allclose(np.diff(xs), -share)
+    apple = layout.tool.carried_apple_radius
+    assert np.all(np.abs(xs) + apple < layout.bin_size[0] / 2)
+
+
+def test_parking_points_lie_on_each_arms_outer_side(scene):
+    layout = scene.layout
+    for arm in scene.arms:
+        mount = layout.arm_mount(arm)
+        park = layout.park_point(arm)
+        assert np.sign(park[0] - mount[0]) == np.sign(mount[0]) == layout.outward(arm)
+        assert park[1] < layout.deck_edge_y  # over the deck, not toward the wall
+        np.testing.assert_allclose(scene.park_pose(arm, 2.0)[:3, 3], park + [2.0, 0, 0])
+    assert HarvesterLayout(n_arms=3).outward(1) == 0.0
 
 
 # ------------------------------------------------------------------ collision bits

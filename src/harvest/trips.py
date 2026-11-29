@@ -102,9 +102,30 @@ class JointTrajectory:
     def shifted(self, dt: float) -> JointTrajectory:
         return JointTrajectory(self.t + dt, self.q)
 
+    def until(self, time: float) -> JointTrajectory:
+        """The motion up to `time` (which must be after the start), cut exactly there."""
+        if time <= self.start:
+            raise ValueError("can only cut a trajectory after its start")
+        if time >= self.end:
+            return self
+        k = int(np.searchsorted(self.t, time, side="left"))  # t[k-1] < time <= t[k]
+        if self.t[k] == time:
+            return JointTrajectory(self.t[: k + 1], self.q[: k + 1])
+        return JointTrajectory(np.append(self.t[:k], time), np.vstack([self.q[:k], self(time)]))
+
     @staticmethod
     def hold(q, t0: float, t1: float) -> JointTrajectory:
         return JointTrajectory([t0, t1], [q, q])
+
+
+@dataclass
+class Segment:
+    """One part of an arm's motion, for records, playback and arm-to-arm checks."""
+
+    kind: str  # plan, wait, park, transit out, approach, pull, retreat, transit back, release
+    traj: JointTrajectory
+    apple: int | None = None
+    carrying: bool = False  # the apple is on the cup during this segment
 
 
 # ------------------------------------------------------------------ timing (TOPP-RA)
