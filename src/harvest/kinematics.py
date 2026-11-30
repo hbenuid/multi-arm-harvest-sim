@@ -199,6 +199,17 @@ class ArmKinematics:
         return [IKSolution(q=q[i], branch=int(branches[i])) for i in order if keep[i]]
 
 
+def nearest_copy(q, q_ref) -> np.ndarray:
+    """The same arm posture as q, with each joint angle that has a second copy within its
+    range (all but the elbow) taken nearest to q_ref.
+
+    A goal far from the arm in joint angles can be the same posture as one close by: moving
+    to the near copy is the short way round, and the far one can be blocked (a full turn
+    of the shoulder sweeps the upper arm through the deck).
+    """
+    return np.where(_WRAPPABLE, nearest_equivalent(q, q_ref), np.asarray(q, dtype=float))
+
+
 def nearest_equivalent(q, q_ref) -> np.ndarray:
     """q shifted by multiples of 2*pi to lie nearest q_ref, kept inside the joint ranges."""
     q = np.asarray(q, dtype=float)

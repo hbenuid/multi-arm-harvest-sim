@@ -1,4 +1,4 @@
-"""End-to-end tests of one arm harvesting a short row.
+"""End-to-end tests of one arm harvesting a short row (through the same loop as two arms).
 
 The run is checked as a whole, independently of how it was planned: one continuous motion
 within the joint limits, nothing ever closer than allowed to the moving row (replayed here
@@ -58,8 +58,11 @@ def test_segments_join_up_into_one_continuous_motion(run):
         np.testing.assert_allclose(
             b.traj.q[0], a.traj.q[-1], atol=1e-6, err_msg=f"{a.kind}->{b.kind}"
         )
-    assert run.segments[0].kind == "plan"
-    assert run.segments[0].traj.duration == pytest.approx(SETTINGS.plan_budget)
+    # The first trip can only set off once the first plan is made.
+    assert run.segments[0].kind == "wait"
+    assert run.segments[0].traj.start == 0.0
+    first_move = next(s for s in run.segments if s.kind == "transit out")
+    assert first_move.traj.start >= SETTINGS.plan_budget - 1e-9
 
 
 def test_the_whole_run_stays_within_joint_speed_and_acceleration_limits(run):
@@ -94,9 +97,31 @@ def test_the_cup_stays_on_the_apple_for_the_whole_pull(setup, run):
         target = pick_pose(
             row.apples[p.apple], row.apple_radii[p.apple], approach_directions()[p.direction]
         )
-        for t in np.linspace(p.t_contact, p.t_detach, 7):
+        # On the apple from landing until the arm backs off (the pull, then holding the
+        # apple until the way back is clear).
+        assert p.t_contact < p.t_detach <= p.t_leave <= p.t_reserved + 1e-9
+        for t in np.linspace(p.t_contact, p.t_leave, 9):
             np.testing.assert_allclose(run.cup_pose(t), target, atol=1e-6)
         assert branch_of(run.arm_q(p.t_contact)) == p.branch
+
+
+def test_the_pull_reservation_and_early_exits(run):
+    longest = SETTINGS.pull_time[1]
+    early = 0
+    for p in run.picks:
+        assert p.t_reserved <= p.t_contact + longest + 1e-9
+        if p.t_leave < p.t_reserved - 1e-9:  # left early: only after planning the way back
+            early += 1
+            assert p.outcome == "picked"
+            assert p.t_leave >= p.t_detach + SETTINGS.plan_budget - 1e-9
+    assert early == run.counts["early exits"] > 0
+
+
+def test_one_plan_at_a_time(run):
+    jobs = sorted(run.jobs, key=lambda j: j.start)
+    for a, b in zip(jobs, jobs[1:], strict=False):
+        assert b.start >= a.end - 1e-9
+    assert all(j.end - j.start == pytest.approx(SETTINGS.plan_budget) for j in jobs)
 
 
 def test_every_pull_lands_inside_its_window_and_lasts_as_drawn(setup, run):

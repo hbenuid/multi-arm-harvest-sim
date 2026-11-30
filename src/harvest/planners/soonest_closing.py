@@ -12,6 +12,10 @@ another apple is ready.
 For each apple, its modes (approach direction and arm posture) are tried from the one the
 cup can land in soonest. A posture the arm cannot also release in counts as a little later,
 since the arm must reconfigure (for example flip its elbow) on the way back.
+
+With several arms, an apple's deadline for the ranking is its last chance on any arm that
+may still try it (`last_chance`): the front arm then goes first for apples the rear arm
+cannot reach, and leaves the rest for later (docs/plan.md, decided 2026-11-29).
 """
 
 from __future__ import annotations
@@ -49,6 +53,8 @@ def rank_candidates(
     lookahead: float,
     max_apples: int = 3,
     preferred_branches: frozenset[int] = frozenset(),
+    x_seen: float | None = None,
+    last_chance: dict[int, float] | None = None,
 ) -> list[Candidate]:
     """Candidates to try, best first.
 
@@ -57,14 +63,19 @@ def rank_candidates(
     lookahead  the camera sees an apple this far before its first window opens
     preferred_branches
                arm postures the arm can also release in
+    x_seen     vehicle position when the plan is made, for what the camera has seen
+               (default x_now)
+    last_chance
+               the ranking deadline of each apple (vehicle position) if not this arm's own
     """
+    x_seen = x_now if x_seen is None else x_seen
     by_apple: dict[int, list[Candidate]] = {}
     for apple in range(windows.n_apples):
         if apple in done:
             continue
         ws = windows.windows(apple, arm)
-        if not ws or x_now < min(w.start for w in ws) - lookahead:
-            continue  # unreachable, or not seen yet
+        if not ws or x_seen < first_seen(windows, apple, lookahead):
+            continue  # unreachable for this arm, or not seen yet
         for w in ws:
             earliest = max(w.start + travel.approach, x_now + travel.reach)
             deadline = w.end - travel.hold
@@ -77,7 +88,13 @@ def rank_candidates(
     ready_by = x_now + travel.reach + travel.slack
     ready = [(a, c) for a, c in by_apple.items() if soonest(c) <= ready_by]
     later = [(a, c) for a, c in by_apple.items() if soonest(c) > ready_by]
-    ranked = sorted(ready, key=lambda ac: (max(c.deadline_x for c in ac[1]), ac[0]))
+
+    def deadline(apple, cands):
+        if last_chance is not None and apple in last_chance:
+            return last_chance[apple]
+        return max(c.deadline_x for c in cands)
+
+    ranked = sorted(ready, key=lambda ac: (deadline(*ac), ac[0]))
     ranked += sorted(later, key=lambda ac: (soonest(ac[1]), ac[0]))
 
     out = []
@@ -90,4 +107,23 @@ def rank_candidates(
                 -c.window.length,
             ),
         )
+    return out
+
+
+def first_seen(windows: RowWindows, apple: int, lookahead: float) -> float:
+    """Vehicle position at which the front camera first sees the apple: `lookahead` before
+    any arm's first window on it opens."""
+    starts = [w.start for arm in windows.arms for w in windows.windows(apple, arm)]
+    return min(starts) - lookahead if starts else float("inf")
+
+
+def last_chances(windows: RowWindows, arms, hold: float) -> dict[int, float]:
+    """For each apple, the last vehicle position at which a pull can start on any of
+    `arms` and still fit (a window's end, minus `hold`); apples none of them can reach
+    are left out."""
+    out: dict[int, float] = {}
+    for apple in range(windows.n_apples):
+        ends = [w.end - hold for arm in arms for w in windows.windows(apple, arm)]
+        if ends:
+            out[apple] = max(ends)
     return out

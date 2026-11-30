@@ -20,6 +20,7 @@ from harvest.coordination import (
     ConflictError,
     Reservations,
     Timeline,
+    closest_approach,
     first_clash,
     hold,
     reserved_pull_end,
@@ -112,8 +113,13 @@ def test_a_timeline_knows_what_the_cup_carries_and_when_that_changes():
             hold("release", q, 2.0, 2.2, apple=3),
         ],
     )
-    assert [tl.carried(t) for t in (0.5, 1.0, 1.5, 2.1, 9.0)] == [None, 3, 3, None, None]
-    assert tl.carry_changes() == [1.0, 2.0]
+    # The apple counts from the moment the cup lands on it: being pulled, it is already
+    # at the cup, where another arm must not knock it.
+    assert [tl.carried(t) for t in (0.5, 1.0, 1.5, 2.1, 9.0)] == [3, 3, 3, None, None]
+    assert tl.carry_changes() == [2.0]
+    landing = Timeline(0, q, 0.0, [hold("approach", q, 0.0, 1.0, apple=3)])
+    landing.append(hold("pull", q, 1.0, 2.0, apple=3))
+    assert landing.carried(0.5) is None and landing.carry_changes() == [1.0]
 
 
 # ------------------------------------------------------------------ timed checks
@@ -235,7 +241,7 @@ def test_a_carried_apple_counts_only_while_it_is_on_the_cup(facing_cups):
     checker = ArmGapChecker(scene, strict=True)
     q = facing_cups(0.01, r0=0.04)  # the apple would be 1 cm from arm 1's cup lip
     b = Timeline(1, q[1], 0.0)
-    empty = Timeline(0, q[0], 0.0, [hold("pull", q[0], 0.0, 1.0, apple=0)])
+    empty = Timeline(0, q[0], 0.0, [hold("approach", q[0], 0.0, 1.0, apple=0)])
     assert first_clash(checker, empty, b, 0.0) is None
     carrying = empty.extended([hold("retreat", q[0], 1.0, 2.0, apple=0, carrying=True)])
     assert first_clash(checker, carrying, b, 0.0) == pytest.approx(1.0)
@@ -267,6 +273,17 @@ def test_steps_are_long_when_the_arms_are_far_apart_and_short_when_close(bare_sc
     a, b = vertical_sweep(bare_scene, facing_cups, CLEARANCE + 0.004)
     assert first_clash(checker, a, b, 0.0) is None
     assert Counting.calls > 5 * far
+
+
+def test_the_closest_approach_matches_a_dense_replay(gaps, bare_scene, facing_cups):
+    a, b = vertical_sweep(bare_scene, facing_cups, 0.05)
+    gap, t = closest_approach(gaps, a, b, 0.0, tolerance=0.001)
+    _, dense = dense_gaps(gaps, a, b, 0.0, 1.0)
+    # A real gap at one moment, so never below the true smallest; at most 1 mm above it.
+    assert abs(gap - dense.min()) <= 0.001
+    assert gaps.gap({0: a.q(t), 1: b.q(t)}) == pytest.approx(gap)
+    a, b = sweep_through(facing_cups, -0.01)
+    assert closest_approach(gaps, a, b, 0.0)[0] < 0
 
 
 def test_the_dip_allowed_between_checks_fits_inside_the_planning_buffer():

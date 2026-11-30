@@ -126,19 +126,18 @@ class Timeline:
         return None
 
     def carried(self, t: float) -> int | None:
-        """The apple on the cup at time t, or None. After the end, as at the end."""
+        """The apple at the cup at time t (being pulled or carried), or None. After the
+        end, as at the end. Another arm keeps the clearance from it."""
         seg = self.segment_at(min(t, self.end))
-        return seg.apple if seg is not None and seg.carrying else None
+        return seg.on_cup if seg is not None else None
 
     def carry_changes(self) -> list[float]:
-        """Times at which the apple on the cup changes (picked up, released)."""
-        out = []
-        for a, b in zip(self.segments, self.segments[1:], strict=False):
-            before = a.apple if a.carrying else None
-            after = b.apple if b.carrying else None
-            if before != after:
-                out.append(b.traj.start)
-        return out
+        """Times at which the apple at the cup changes (landing on it, releasing it)."""
+        return [
+            b.traj.start
+            for a, b in zip(self.segments, self.segments[1:], strict=False)
+            if a.on_cup != b.on_cup
+        ]
 
 
 def _travel(timeline: Timeline, levers: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -152,35 +151,26 @@ def _travel(timeline: Timeline, levers: np.ndarray) -> tuple[np.ndarray, np.ndar
     return ts, np.concatenate([[0.0], np.cumsum(steps)])
 
 
-def first_clash(
-    checker: ArmGapChecker,
-    a: Timeline,
-    b: Timeline,
-    t0: float,
-    t1: float | None = None,
-    max_dip: float = MAX_DIP,
-) -> float | None:
-    """The first time in [t0, t1] at which arms a and b are closer than the clearance.
+def _scan(checker: ArmGapChecker, a: Timeline, b: Timeline, t0: float, t1: float, visit) -> None:
+    """Step through [t0, t1] by conservative advancement.
 
-    t1 defaults to the later of the two ends: after it neither arm moves again. Returns
-    None if the arms stay clear. Either way, before the time returned (or anywhere, for
-    None) the gap never dips below the clearance by more than max_dip. Carried apples
-    count at their true size while they are on the cup.
+    At each check, visit(t, gap) returns how far (m) the arms may close in on each other
+    before the next check, or None to stop. Every time a piece of the timelines changes
+    what is at the cup, that time is checked under both states.
     """
     if a.arm == b.arm:
         raise ValueError("compare two different arms")
     scene = checker.scene
     radii = scene.row.apple_radii if scene.row is not None else None
-    end = max(a.end, b.end, t0) if t1 is None else max(t1, t0)
 
     # Combined bound on how far the two arms can close in on each other, as a function of
     # time. Both are linear between their own samples, so the sum is linear between the
     # merged sample times.
     ta, wa = _travel(a, checker.levers[a.arm])
     tb, wb = _travel(b, checker.levers[b.arm])
-    switches = [t for t in a.carry_changes() + b.carry_changes() if t0 < t < end]
-    times = np.unique(np.concatenate([[t0, end], ta, tb, switches]))
-    times = times[(times >= t0) & (times <= end)]
+    switches = [t for t in a.carry_changes() + b.carry_changes() if t0 < t < t1]
+    times = np.unique(np.concatenate([[t0, t1], ta, tb, switches]))
+    times = times[(times >= t0) & (times <= t1)]
     w = np.interp(times, ta, wa) + np.interp(times, tb, wb)
 
     def advance(t: float, budget: float, limit: float) -> float:
@@ -195,7 +185,7 @@ def first_clash(
     def radius(apple):
         return None if apple is None else float(radii[apple])
 
-    breaks = [t0, *sorted(set(switches)), end]
+    breaks = [t0, *sorted(set(switches)), t1]
     try:
         for s0, s1 in zip(breaks, breaks[1:], strict=False):
             mid = 0.5 * (s0 + s1)  # what each arm carries over this piece
@@ -203,16 +193,67 @@ def first_clash(
             checker.set_carrying(b.arm, radius(b.carried(mid)))
             t = s0
             while True:
-                gap = checker.gap({a.arm: a.q(t), b.arm: b.q(t)})
-                if gap < checker.clearance:
-                    return float(t)
+                budget = visit(t, checker.gap({a.arm: a.q(t), b.arm: b.q(t)}))
+                if budget is None:
+                    return
                 if t >= s1:
                     break
-                t = advance(t, gap - checker.clearance + max_dip, s1)
-        return None
+                t = advance(t, budget, s1)
     finally:
         checker.set_carrying(a.arm, None)
         checker.set_carrying(b.arm, None)
+
+
+def first_clash(
+    checker: ArmGapChecker,
+    a: Timeline,
+    b: Timeline,
+    t0: float,
+    t1: float | None = None,
+    max_dip: float = MAX_DIP,
+) -> float | None:
+    """The first time in [t0, t1] at which arms a and b are closer than the clearance.
+
+    t1 defaults to the later of the two ends: after it neither arm moves again. Returns
+    None if the arms stay clear. Either way, before the time returned (or anywhere, for
+    None) the gap never dips below the clearance by more than max_dip. Apples at the cup
+    (being pulled or carried) count at their true size.
+    """
+    end = max(a.end, b.end, t0) if t1 is None else max(t1, t0)
+    found = []
+
+    def visit(t, gap):
+        if gap < checker.clearance:
+            found.append(t)
+            return None
+        return gap - checker.clearance + max_dip
+
+    _scan(checker, a, b, t0, end, visit)
+    return float(found[0]) if found else None
+
+
+def closest_approach(
+    checker: ArmGapChecker,
+    a: Timeline,
+    b: Timeline,
+    t0: float,
+    t1: float | None = None,
+    tolerance: float = 0.001,
+) -> tuple[float, float]:
+    """(gap, time): the smallest gap between arms a and b over [t0, t1], and when.
+
+    The true smallest gap is at most `tolerance` below the one returned.
+    """
+    end = max(a.end, b.end, t0) if t1 is None else max(t1, t0)
+    best = [np.inf, t0]
+
+    def visit(t, gap):
+        if gap < best[0]:
+            best[:] = [gap, t]
+        return gap - best[0] + tolerance
+
+    _scan(checker, a, b, t0, end, visit)
+    return float(best[0]), float(best[1])
 
 
 def reserved_pull_end(t_contact: float, let_go_by: float, longest_pull: float) -> float:

@@ -257,3 +257,58 @@ def test_the_snapshot_fallback_plans_around_the_row(bare):
     around = planner.plan(q0, q1, 0.0, np.random.default_rng(0), snapshot_x=0.0)
     assert around is not None
     assert first_collision(checker, 0, around, lambda t: 0.0) is None
+
+
+# ------------------------------------------------------------------ whole trips
+
+
+def test_a_slowed_approach_still_starts_inside_the_window(monkeypatch):
+    # When the approach at its usual speed is too fast for the joints, it is retried
+    # slower. A slower approach starts earlier, so it must also land later: otherwise it
+    # starts before the window opens, where the standoff pose can collide (here the rear
+    # arm's wrist would hit the front arm's pedestal).
+    from harvest import trips
+    from harvest.orchard import generate_row
+    from harvest.windows import compute_windows
+
+    scene = build_scene(generate_row(RowConfig(length=2.0), seed=1))
+    arm, apple = 1, 0
+    windows = compute_windows(scene, arms=[arm], apples=[apple])
+    window = next(w for w in windows.windows(apple, arm) if (w.direction, w.branch) == (3, 6))
+    settings = trips.TripSettings()
+    speed, x0 = 0.03, window.start - 0.3
+
+    def vx(t):
+        return x0 + speed * t
+
+    usual = settings.approach_time + settings.sync_time
+    real = trips.track_cup
+
+    def too_fast_at_usual_speed(scene, arm, branch, cup_pose, t0, t1, *args, **kwargs):
+        if abs((t1 - t0) - usual) < 1e-9:
+            return None
+        return real(scene, arm, branch, cup_pose, t0, t1, *args, **kwargs)
+
+    monkeypatch.setattr(trips, "track_cup", too_fast_at_usual_speed)
+    t_contact_min = (window.start + speed * settings.approach_time + 0.005 - x0) / speed
+    q_start = release_configuration(CollisionChecker(scene, arms=[arm]), arm)
+    out = trips.plan_outbound(
+        scene,
+        TransitPlanner(scene, arm),
+        CollisionChecker(scene, arms=[arm]),
+        apple,
+        window.direction,
+        window.branch,
+        q_start,
+        0.0,
+        t_contact_min,
+        vx,
+        speed,
+        windows.settings.standoff,
+        settings,
+        np.random.default_rng(0),
+    )
+    assert out is not None
+    slower = 0.5 * settings.approach_time  # the first slow-down is 1.5x
+    assert out.t_contact >= t_contact_min + slower - 1e-9
+    assert out.approach.duration == pytest.approx(1.5 * settings.approach_time + settings.sync_time)
