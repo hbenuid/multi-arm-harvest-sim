@@ -22,6 +22,7 @@ from harvest.kinematics import (
     approach_directions,
     branch_of,
     near_singularity,
+    nearest_copy,
     nearest_equivalent,
     pick_pose,
     wrap_angle,
@@ -246,3 +247,20 @@ def test_near_singularity_flags_each_of_the_three_singularities():
     assert solutions
     for s in solutions:
         assert near_singularity(s.q, margin)
+
+
+def test_nearest_copy_is_the_same_posture_taken_the_short_way_round():
+    rng = np.random.default_rng(23)
+    kin = ArmKinematics(0.15)
+    for _ in range(200):
+        q = rng.uniform(JOINT_LOWER, JOINT_UPPER)
+        ref = rng.uniform(JOINT_LOWER, JOINT_UPPER)
+        near = nearest_copy(q, ref)
+        np.testing.assert_allclose(kin.fk(near), kin.fk(q), atol=1e-9)  # same posture
+        assert np.all(near >= JOINT_LOWER) and np.all(near <= JOINT_UPPER)
+        assert near[2] == q[2]  # the elbow has only one copy
+        for j in (0, 1, 3, 4, 5):  # no other copy in range is nearer
+            for k in (-1, 1):
+                other = near[j] + 2 * np.pi * k
+                if JOINT_LOWER[j] <= other <= JOINT_UPPER[j]:
+                    assert abs(near[j] - ref[j]) <= abs(other - ref[j]) + 1e-12

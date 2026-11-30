@@ -33,7 +33,8 @@ def render_run(
         imageio.get_writer(path, fps=fps, codec="libx264", quality=7, macro_block_size=4) as out,
     ):
         for t in times:
-            data.qpos[:] = scene.qpos(result.vehicle_x(t), {result.arm: result.arm_q(t)})
+            arm_q = {arm: result.arm_q(t, arm) for arm in result.arms}
+            data.qpos[:] = scene.qpos(result.vehicle_x(t), arm_q)
             data.mocap_pos[scene.apple_mocap] = result.apple_positions(t)
             mujoco.mj_forward(model, data)
             renderer.update_scene(data, camera=scene.camera[camera])

@@ -113,6 +113,20 @@ class JointTrajectory:
             return JointTrajectory(self.t[: k + 1], self.q[: k + 1])
         return JointTrajectory(np.append(self.t[:k], time), np.vstack([self.q[:k], self(time)]))
 
+    def after(self, time: float) -> JointTrajectory:
+        """The motion from `time` (which must be before the end) on, cut exactly there."""
+        if time >= self.end:
+            raise ValueError("can only cut a trajectory before its end")
+        if time <= self.start:
+            return self
+        k = int(np.searchsorted(self.t, time, side="right"))  # t[k-1] <= time < t[k]
+        if self.t[k - 1] == time:
+            return JointTrajectory(self.t[k - 1 :], self.q[k - 1 :])
+        return JointTrajectory(np.insert(self.t[k:], 0, time), np.vstack([self(time), self.q[k:]]))
+
+    def between(self, t0: float, t1: float) -> JointTrajectory:
+        return self.after(t0).until(t1)
+
     @staticmethod
     def hold(q, t0: float, t1: float) -> JointTrajectory:
         return JointTrajectory([t0, t1], [q, q])
@@ -122,10 +136,20 @@ class JointTrajectory:
 class Segment:
     """One part of an arm's motion, for records, playback and arm-to-arm checks."""
 
-    kind: str  # plan, wait, park, transit out, approach, pull, retreat, transit back, release
+    kind: str  # wait, park, transit out, approach, pull, hold, retreat, transit back, release
     traj: JointTrajectory
     apple: int | None = None
-    carrying: bool = False  # the apple is on the cup during this segment
+    carrying: bool = False  # the apple is off the tree and on the cup during this segment
+
+    @property
+    def on_cup(self) -> int | None:
+        """The apple at the cup: being pulled, or carried. Another arm keeps clear of it."""
+        if self.apple is not None and (self.carrying or self.kind == "pull"):
+            return self.apple
+        return None
+
+    def shifted(self, dt: float) -> Segment:
+        return Segment(self.kind, self.traj.shifted(dt), self.apple, self.carrying)
 
 
 # ------------------------------------------------------------------ timing (TOPP-RA)
@@ -485,7 +509,10 @@ def plan_outbound(
     contact, back = _poses(scene, apple, approach_directions()[direction], standoff)
     for slow in settings.slow_downs:
         approach_time = settings.approach_time * slow
-        t_contact = t_contact_min
+        # A slower approach starts earlier; land later by as much, so that it still starts
+        # where the window guarantees the standoff pose (t_contact_min allows for the
+        # approach at its usual speed).
+        t_contact = t_contact_min + (slow - 1.0) * settings.approach_time
         # Vehicle-frame plans first; if their timed replays hit the row, plan around the
         # row as it stands halfway through the move.
         for attempt in range(2 * settings.attempts):
@@ -579,17 +606,23 @@ def plan_return(
     standoff: float,
     settings: TripSettings,
     rng: np.random.Generator,
+    last_resort: bool = True,
 ) -> Return | None:
-    """Back off the apple along the approach line, then travel to the release pose."""
+    """Back off the apple along the approach line, then travel to the release pose.
+
+    last_resort  also try ten times the RRT budget and the posture closest to a
+                 singularity. Needed when the arm already holds the apple and must get
+                 back; when the way back is planned ahead (before committing to a trip),
+                 failing just means not taking that trip.
+    """
     arm = planner.arm
     radius = float(scene.row.apple_radii[apple])
     contact, _ = _poses(scene, apple, approach_directions()[direction], standoff)
     # Near a singularity small cup motions need large joint motions; the joint limits
     # (checked by track_cup) still rule out anything the arm cannot do, so as a last resort
     # the retreat may pass closer to a singularity than other motions.
-    options = itertools.product(
-        (DEFAULT_MARGIN, RETREAT_MARGIN), settings.retreat_distances, settings.slow_downs
-    )
+    margins = (DEFAULT_MARGIN, RETREAT_MARGIN) if last_resort else (DEFAULT_MARGIN,)
+    options = itertools.product(margins, settings.retreat_distances, settings.slow_downs)
     for margin, distance, slow in options:
         duration = settings.retreat_time * slow
         t_back = t_detach + duration + settings.sync_time
@@ -615,7 +648,8 @@ def plan_return(
         # the row, plan around the row as it stands when the move starts; and if no path is
         # found, try again with a larger budget.
         attempts = [(None, settings.max_iterations), (vehicle_x(t_back), settings.max_iterations)]
-        attempts += [(snap, 10 * settings.max_iterations) for snap, _ in attempts]
+        if last_resort:
+            attempts += [(snap, 10 * settings.max_iterations) for snap, _ in attempts]
         for snapshot_x, budget in attempts:
             planner.max_iterations = budget
             for _ in range(settings.attempts):
