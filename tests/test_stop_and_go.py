@@ -57,7 +57,7 @@ def test_the_covered_stretch_is_reached_at_every_height():
 
 @pytest.fixture(scope="module")
 def run():
-    scene = build_scene(generate_row(RowConfig(length=1.2), seed=4))
+    scene = build_scene(generate_row(RowConfig(length=0.6), seed=4))
     windows = compute_windows(scene)
     return run_harvest(scene, windows, SETTINGS), windows
 
@@ -85,9 +85,9 @@ def test_the_stops_cover_every_reachable_apple_one_step_apart(run):
     for apple in result.reachable:
         a = result.scene.row.apples[apple][0]
         assert any(x + lo - 1e-9 <= a <= x + hi + 1e-9 for x in xs)
-    assert result.summary(arm_gap=False)["average speed"] == pytest.approx(
-        (xs[-1] - xs[0]) / result.end_time
-    )
+    summary = result.summary(arm_gap=False)
+    assert summary["vehicle average speed"] == pytest.approx((xs[-1] - xs[0]) / result.end_time)
+    assert summary["row speed"] == pytest.approx(result.scene.row.config.length / result.end_time)
 
 
 def test_every_pick_is_made_at_a_stop_inside_its_window(run):

@@ -247,7 +247,13 @@ class RunResult:
         tried = {p.apple for p in self.picks}
         out = {
             "speed": self.settings.speed,
-            "average speed": self.vehicle.average_speed(self.end_time),
+            # The same for every method, continuous or stop-and-go: metres of fruit wall
+            # harvested, and apples into the bin, per unit of the run's whole time. Both
+            # include the row's two ends (arms waiting for the first apples, stops past the
+            # last ones), so they approach the steady rates only on long rows.
+            "row speed": self.scene.row.config.length / max(self.end_time, 1e-9),
+            "apples per minute": 60.0 * len(picked) / max(self.end_time, 1e-9),
+            "vehicle average speed": self.vehicle.average_speed(self.end_time),
             "arms": len(self.arms),
             "apples": self.scene.row.n_apples,
             "reachable": len(self.reachable),
@@ -322,7 +328,12 @@ class _Harvest:
         )
         # Obstacle blind: what really happens when a plan meets a branch.
         self.touch = {a: CollisionChecker(scene, arms=[a], touch=True) for a in self.arms}
-        self.hit_version = dict.fromkeys(self.arms, 0)
+        self.pending_hits: dict[int, dict[int, float]] = {a: {} for a in self.arms}
+        self._hit_tokens = 0
+        # Parking moves are checked against the real row in every method: they are rare,
+        # both their ends are out of the branches' reach, and a blind park would pass
+        # through a branch unnoticed (it has no pick to fail).
+        self.row_strict = {a: CollisionChecker(scene, arms=[a], strict=True) for a in self.arms}
         self.strip = None
         if settings.method in ("interlock", "wait outside") and len(self.arms) > 1:
             lock = StripLock.for_scene(scene)
@@ -647,8 +658,8 @@ class _Harvest:
         """The pull is over: leave early if possible, else keep the reserved way back;
         then plan the next trip."""
         record, plan = data
-        if record.outcome in ("hit", "dropped", "stopped"):
-            return  # stopped before the pull ended; see hit()
+        if record.outcome in ("hit", "dropped", "stopped", "cancelled"):
+            return  # stopped (or called off) before the pull ended; see hit()
         settings = self.settings
         self.pulling.discard(arm)
         t_d = record.t_detach
@@ -705,16 +716,21 @@ class _Harvest:
 
     def check_hits(self, arm: int, record: PickRecord, t_from: float) -> None:
         """Replay the arm's committed motion from t_from against the real row, touch only
-        (what sets off a protective stop), and schedule the first touch as a hit. Any hit
-        scheduled before is void: the motion it was found in has changed."""
-        self.hit_version[arm] += 1
+        (what sets off a protective stop), and schedule the first touch as a hit. Hits
+        scheduled before at or after t_from are void (the motion from there may have
+        changed); earlier ones stand."""
+        pending = self.pending_hits[arm]
+        for token in [k for k, t in pending.items() if t >= t_from - 1e-12]:
+            del pending[token]
         for seg in self.res[arm].segments:
             if seg.traj.end <= t_from or seg.kind.startswith("wait") or seg.kind == "release":
                 continue
             traj = seg.traj.after(t_from) if seg.traj.start < t_from else seg.traj
             t = first_collision(self.touch[arm], arm, traj, self.vx)
             if t is not None:
-                self.request(t, arm, "hit", (record, self.hit_version[arm], t))
+                self._hit_tokens += 1
+                pending[self._hit_tokens] = t
+                self.request(t, arm, "hit", (record, self._hit_tokens, t))
                 return
 
     def hit(self, arm: int, data) -> None:
@@ -726,8 +742,8 @@ class _Harvest:
         If its motion would now come too close, it stops too, just before that, and backs
         out the same way (its pick fails as well): what a cell's safety system would do.
         """
-        record, version, t_hit = data
-        if version != self.hit_version[arm]:
+        record, token, t_hit = data
+        if self.pending_hits[arm].pop(token, None) is None:
             return  # the motion it was found in has changed since
         self.counts["hits"] += 1
         self._stop(arm, record, t_hit, "hit")
@@ -767,7 +783,16 @@ class _Harvest:
         record.outcome = "dropped" if carrying else why
         record.t_hit, record.t_leave, record.t_release = t_stop, t_stop, None
         self.pulling.discard(arm)
-        self.hit_version[arm] += 1  # any hit found further along is void now
+        for token in [k for k, t in self.pending_hits[arm].items() if t >= t_stop - 1e-12]:
+            del self.pending_hits[arm][token]  # any hit found further along is void now
+        # A trip already committed to start later (planned during this one's way back) is
+        # called off: the arm is backing out. Its apple is open again.
+        for later in [p for p in self.picks if p.arm == arm and p is not record]:
+            if later.t_depart >= t_stop - 1e-9 and later.outcome in ("picked", "let go"):
+                later.outcome = "cancelled"
+                self.picks.remove(later)
+                self.claims[later.apple].remove(later)
+                self.counts["trips called off"] += 1
         self._back_out(arm, record, t_stop, max_wait=self._others_busy(arm, t_stop))
         self.freed(arm, t_stop)
         self.request(t_stop, arm, "trip")
@@ -825,8 +850,18 @@ class _Harvest:
                 future.append(Segment(s.kind, traj, s.apple, carrying))
             else:
                 future.append(Segment(s.kind, traj, s.apple, s.carrying))
-        if not self.res.revise(arm, t_d, future):
-            raise RuntimeError("relabelling a committed way back made it clash")
+        # The motion is exactly the committed one, and the apple at the cup is the same
+        # or gone: nothing can come closer to another arm than before, so this changes
+        # the record without a new check (one could only disagree with the first by its
+        # sampling, within MAX_DIP).
+        before = self.res[arm]
+        after = before.until(t_d).extended(future)
+        for t in np.linspace(t_d, before.end, 25):
+            if np.max(np.abs(after.q(t) - before.q(t))) > 1e-9 or (
+                after.carried(t) not in (None, before.carried(t))
+            ):
+                raise RuntimeError("relabelling changed the committed motion")
+        self.res.timelines[arm] = after
 
     def park_idle(self, arms: set[int], t: float) -> bool:
         """Send arms whose waiting pose blocks another arm to their parking poses.
@@ -843,7 +878,7 @@ class _Harvest:
                 continue  # parked already
             t_start = max(t, timeline.end)
             traj = kit.planner.plan(timeline.final_q, goal, t_start, self.plan_rng())
-            if traj is None or first_collision(kit.strict_checker, b, traj, self.vx) is not None:
+            if traj is None or first_collision(self.row_strict[b], b, traj, self.vx) is not None:
                 continue
             segments = [Segment("park", traj)]
             if t_start > timeline.end + 1e-9:

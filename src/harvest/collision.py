@@ -400,23 +400,28 @@ class ArmGapChecker:
             out.append(self.scene.carried_geom[arm])
         return out
 
-    def pairs(self) -> list[tuple[int, int]]:
-        """Every geom pair measured: one geom on each of two different arms."""
+    def pairs(self, among: Iterable[int] | None = None) -> list[tuple[int, int]]:
+        """Every geom pair measured: one geom on each of two different arms (of `among`,
+        default all)."""
+        arms = self.arms if among is None else tuple(a for a in self.arms if a in set(among))
         out = []
-        for i, a in enumerate(self.arms):
-            for b in self.arms[i + 1 :]:
+        for i, a in enumerate(arms):
+            for b in arms[i + 1 :]:
                 out += [(ga, gb) for ga in self._geoms(a) for gb in self._geoms(b)]
         return out
 
     def closest(self, arm_q: Mapping[int, np.ndarray] = {}) -> tuple[float, str, str]:
-        """(gap, geom, geom): the smallest gap between two arms and the pair it is between.
+        """(gap, geom, geom): the smallest gap between two of the given arms (all arms if
+        none are given) and the pair it is between.
 
         Negative when they overlap. Gaps above 10 m are reported as 10 m.
         """
         self.set_state(arm_q)
         mujoco.mj_kinematics(self.model, self.data)
         best, pair = 10.0, (-1, -1)
-        for ga, gb in self.pairs():
+        # Only the arms whose postures were given: any other arm is wherever an earlier
+        # query left it, so measuring it would answer a question nobody asked.
+        for ga, gb in self.pairs(arm_q.keys() if arm_q else None):
             gap = mujoco.mj_geomDistance(self.model, self.data, ga, gb, 10.0, self._fromto)
             if gap < best:
                 best, pair = gap, (ga, gb)

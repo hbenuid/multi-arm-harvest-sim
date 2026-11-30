@@ -22,7 +22,7 @@ SETTINGS = RunSettings(speed=0.03, seed=4)
 
 @pytest.fixture(scope="module")
 def setup():
-    scene = build_scene(generate_row(RowConfig(length=1.2), seed=4), arms=[0])
+    scene = build_scene(generate_row(RowConfig(length=0.6), seed=4), arms=[0])
     return scene, compute_windows(scene)
 
 

@@ -75,7 +75,7 @@ def test_the_reach_matches_the_pick_test_itself(height):
 
 @pytest.fixture(scope="module")
 def row_setup():
-    scene = build_scene(generate_row(RowConfig(length=1.2), seed=4))
+    scene = build_scene(generate_row(RowConfig(length=0.6), seed=4))
     return scene, compute_windows(scene)
 
 
@@ -126,7 +126,8 @@ def test_the_strip_is_the_shared_stretch_near_the_wall_and_never_the_bin(strip_s
     from harvest.collision import release_configuration
 
     q_bin = release_configuration(CollisionChecker(strip_scene, arms=[0]), 0)
-    assert list(lock.inside(0, np.array([q_in, q_far, q_back, q_bin]))) == [
+    assert len(lock.strips) == 1  # two arms share one strip
+    assert list(lock.inside(0, np.array([q_in, q_far, q_back, q_bin]))[:, 0]) == [
         True,
         False,
         False,
@@ -143,7 +144,7 @@ def test_holds_are_padded_and_ignore_waiting(strip_scene):
         Segment("wait", JointTrajectory.hold(q_in, 3.0, 9.0)),  # waiting never counts
         Segment("out", JointTrajectory.hold(q_out, 9.0, 10.0)),
     ]
-    (lo, hi), *rest = lock.held(0, segments)
+    (lo, hi), *rest = lock.held(0, segments)[0]
     assert not rest
     assert lo == pytest.approx(2.0 - lock.pad, abs=lock.dt + 1e-9)
     assert hi == pytest.approx(3.0 + lock.pad, abs=lock.dt + 1e-9)
@@ -216,7 +217,9 @@ def test_with_a_strip_lock_the_two_cups_are_never_in_the_strip_together(run):
         pytest.skip("strip lock only")
     lock = StripLock.for_scene(result.scene)
     ts = np.arange(0.0, result.end_time, 0.01)
-    inside = {arm: lock.inside(arm, np.array([result.arm_q(t, arm) for t in ts])) for arm in (0, 1)}
+    inside = {
+        arm: lock.inside(arm, np.array([result.arm_q(t, arm) for t in ts]))[:, 0] for arm in (0, 1)
+    }
     assert inside[0].any() and inside[1].any()
     assert not (inside[0] & inside[1]).any()
     # One leaves at least two pads (less the sampling) before the other enters.

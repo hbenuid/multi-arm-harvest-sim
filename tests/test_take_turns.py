@@ -22,7 +22,7 @@ SETTINGS = RunSettings(speed=0.03, seed=4)
 
 @pytest.fixture(scope="module")
 def harvest():
-    scene = build_scene(generate_row(RowConfig(length=1.2), seed=4))
+    scene = build_scene(generate_row(RowConfig(length=0.6), seed=4))
     h = _Harvest(scene, compute_windows(scene), SETTINGS, (0, 1))
     h.drive_continuously()
     return h

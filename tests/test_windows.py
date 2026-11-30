@@ -108,15 +108,23 @@ def test_just_outside_each_window_the_mode_is_blocked(typical_scene, windows):
                 assert not feasible(typical_scene, checker, 0, w.apple, x, w.direction, w.branch)
 
 
-@pytest.mark.parametrize("apple", [20, 47])
-def test_windows_agree_with_dense_two_millimetre_sampling(typical_scene, windows, apple):
+@pytest.mark.parametrize("which", ["blocked", "open"])
+def test_windows_agree_with_dense_two_millimetre_sampling(typical_scene, windows, which):
     # Would a 1 cm step miss a blocked stretch, or a whole mode? Check every mode every 2 mm.
-    # Apple 20 hangs behind a wire and a limb: blocked in every mode, though an
-    # obstacle-blind planner sees windows. Apple 47 is pickable in many modes.
+    # "blocked": the apple branches hurt most (the most modes an obstacle-blind planner
+    # sees but cannot use). "open": the apple pickable in the most modes.
     checker = CollisionChecker(typical_scene, arms=[0])
     tol = SETTINGS.tolerance
-    if apple == 20:
-        assert not windows.windows(20, 0) and windows.windows(20, 0, obstacles=False)
+    n = APPLES  # the apples the fixture computed windows for
+
+    def open_length(a, obstacles=True):
+        return sum(w.length for w in windows.windows(a, 0, obstacles))
+
+    if which == "blocked":
+        apple = max(n, key=lambda a: open_length(a, False) - open_length(a))
+        assert open_length(apple, False) - open_length(apple) > 0.5  # metres of mode lost
+    else:
+        apple = max(n, key=lambda a: len(windows.windows(a, 0)))
     middle = typical_scene.row.apples[apple, 0] - typical_scene.layout.arm_mount(0)[0]
     xs = np.arange(middle - 1.25, middle + 1.25, 0.002)
     inside = missed_free = 0
@@ -135,7 +143,7 @@ def test_windows_agree_with_dense_two_millimetre_sampling(typical_scene, windows
                 elif ok and not covered(ws, x, margin=-tol):
                     missed_free += 1  # pickable but outside every window: windows too cautious
     assert missed_free <= 5, "windows should cover nearly all pickable positions"
-    assert inside > (10000 if apple == 47 else -1)
+    assert inside > (10000 if which == "open" else -1)
 
 
 def test_blind_windows_contain_the_aware_ones(windows):
