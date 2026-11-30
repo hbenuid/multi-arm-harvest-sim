@@ -400,17 +400,22 @@ class ArmGapChecker:
             out.append(self.scene.carried_geom[arm])
         return out
 
-    def pairs(self, among: Iterable[int] | None = None) -> list[tuple[int, int]]:
+    def pairs(
+        self, among: Iterable[int] | None = None, involving: int | None = None
+    ) -> list[tuple[int, int]]:
         """Every geom pair measured: one geom on each of two different arms (of `among`,
-        default all)."""
+        default all; with `involving`, only pairs that include that arm)."""
         arms = self.arms if among is None else tuple(a for a in self.arms if a in set(among))
         out = []
         for i, a in enumerate(arms):
             for b in arms[i + 1 :]:
-                out += [(ga, gb) for ga in self._geoms(a) for gb in self._geoms(b)]
+                if involving is None or involving in (a, b):
+                    out += [(ga, gb) for ga in self._geoms(a) for gb in self._geoms(b)]
         return out
 
-    def closest(self, arm_q: Mapping[int, np.ndarray] = {}) -> tuple[float, str, str]:
+    def closest(
+        self, arm_q: Mapping[int, np.ndarray] = {}, involving: int | None = None
+    ) -> tuple[float, str, str]:
         """(gap, geom, geom): the smallest gap between two of the given arms (all arms if
         none are given) and the pair it is between.
 
@@ -421,15 +426,31 @@ class ArmGapChecker:
         best, pair = 10.0, (-1, -1)
         # Only the arms whose postures were given: any other arm is wherever an earlier
         # query left it, so measuring it would answer a question nobody asked.
-        for ga, gb in self.pairs(arm_q.keys() if arm_q else None):
+        pairs = self.pairs(arm_q.keys() if arm_q else None, involving)
+        if not pairs:
+            return best, "", ""
+        # A cheap first pass: two parts cannot be closer than their bounding spheres. Pairs
+        # are measured from the smallest such bound up, and the rest skipped once no bound
+        # is below the best gap found: the answer is still exact.
+        p = np.array(pairs)
+        centers, radii = self.data.geom_xpos, self.model.geom_rbound
+        bound = (
+            np.linalg.norm(centers[p[:, 0]] - centers[p[:, 1]], axis=1)
+            - radii[p[:, 0]]
+            - radii[p[:, 1]]
+        )
+        for k in np.argsort(bound):
+            if bound[k] >= best:
+                break
+            ga, gb = int(p[k, 0]), int(p[k, 1])
             gap = mujoco.mj_geomDistance(self.model, self.data, ga, gb, 10.0, self._fromto)
             if gap < best:
                 best, pair = gap, (ga, gb)
         names = tuple(self._names[g] if g >= 0 else "" for g in pair)
         return float(best), names[0], names[1]
 
-    def gap(self, arm_q: Mapping[int, np.ndarray] = {}) -> float:
-        return self.closest(arm_q)[0]
+    def gap(self, arm_q: Mapping[int, np.ndarray] = {}, involving: int | None = None) -> float:
+        return self.closest(arm_q, involving)[0]
 
     def in_conflict(self, arm_q: Mapping[int, np.ndarray] = {}) -> bool:
         """True if two arms (or a carried apple) are closer than the clearance."""

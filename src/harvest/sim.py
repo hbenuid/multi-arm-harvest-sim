@@ -418,6 +418,11 @@ class _Harvest:
     def t_at(self, x: float) -> float:
         return self.vehicle.t_at(x)
 
+    def keep_clear_of_others(self, arm: int) -> None:
+        """The arm's paths go around where the other arms wait once their committed trips
+        are done (the timed check handles their moving trips)."""
+        self.kits[arm].planner.keep_clear = {b: self.res[b].final_q for b in self.arms if b != arm}
+
     def plan_rng(self) -> np.random.Generator:
         self._plans += 1
         return np.random.default_rng([self.settings.seed, 1, self._plans])
@@ -565,6 +570,7 @@ class _Harvest:
         if not self.parked and self.vx(max(timeline.end, start)) >= self.x_end[arm]:
             return  # past the last window this arm has: done
         wall = time.perf_counter()
+        self.keep_clear_of_others(arm)
         decided = start + settings.plan_budget  # the plan is ready (and the world seen) then
         # The arm's last trip ends with a move to its parking spot. If that move has not
         # started when this plan is ready, plan from over the bin instead and go straight
@@ -712,6 +718,7 @@ class _Harvest:
         if carrying and early + settings.early_exit_gain <= record.t_reserved:
             wall = time.perf_counter()
             kit = self.kits[arm]
+            self.keep_clear_of_others(arm)
             for q_release in self._release_options(kit, plan.window.branch):
                 back = way_back(
                     self.scene,
@@ -916,6 +923,7 @@ class _Harvest:
             if np.allclose(goal, timeline.final_q):
                 continue  # parked already
             t_start = max(t, timeline.end)
+            self.keep_clear_of_others(b)
             traj = kit.planner.plan(timeline.final_q, goal, t_start, self.plan_rng())
             if traj is None or first_collision(self.row_strict[b], b, traj, self.vx) is not None:
                 continue

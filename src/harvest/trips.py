@@ -31,7 +31,7 @@ import toppra as ta
 import toppra.algorithm as ta_algo
 import toppra.constraint as ta_constraint
 
-from harvest.collision import CollisionChecker
+from harvest.collision import ArmGapChecker, CollisionChecker
 from harvest.kinematics import (
     JOINT_LOWER,
     JOINT_UPPER,
@@ -366,6 +366,11 @@ class TransitPlanner:
     against the moving row afterwards. When that replay keeps failing, the fallback plans
     around a snapshot of the row at a given vehicle position (`snapshot_x`), then the
     replay checks the result again.
+
+    `keep_clear` holds other arms' postures to stay the planning clearance away from:
+    where they wait once their committed trips are done. Their moving trips are left to
+    the timed arm-to-arm check (coordination.py), which can make this arm wait; a waiting
+    pose cannot be waited out, so paths go around it.
     """
 
     scene: Scene
@@ -373,7 +378,9 @@ class TransitPlanner:
     limits: MotionLimits = MotionLimits()
     max_iterations: int = 3000
     blind: bool = False  # never plan around the row, not even in the snapshot fallback
+    keep_clear: dict = field(default_factory=dict)  # other arm -> posture
     _checkers: dict = field(default_factory=dict, repr=False)
+    _gaps: ArmGapChecker | None = field(default=None, repr=False)
 
     def checker(
         self, carrying: bool, radius: float | None = None, with_row: bool = False
@@ -397,9 +404,25 @@ class TransitPlanner:
     ):
         checker = self.checker(carrying, radius, with_row=snapshot_x is not None)
         x = 0.0 if snapshot_x is None else snapshot_x
+        others = {b: q for b, q in self.keep_clear.items() if b != self.arm}
+        if others:
+            if self._gaps is None:
+                self._gaps = ArmGapChecker(self.scene)
+            gaps = self._gaps
+            for b in self.scene.arms:
+                gaps.set_carrying(b, None)
+            if carrying:
+                gaps.set_carrying(
+                    self.arm,
+                    radius if radius is not None else self.scene.layout.tool.carried_apple_radius,
+                )
 
         def valid(q):
-            return not checker.in_collision(x, {self.arm: q})
+            if checker.in_collision(x, {self.arm: q}):
+                return False
+            if others:
+                return gaps.gap({self.arm: q, **others}, involving=self.arm) >= gaps.clearance
+            return True
 
         raw = rrt_connect(
             q_start, q_goal, valid, JOINT_LOWER, JOINT_UPPER, rng, self.max_iterations
