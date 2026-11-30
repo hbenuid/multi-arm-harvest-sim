@@ -196,7 +196,8 @@ src/harvest/
   render.py         video clips (headless, EGL)
 scripts/            run experiments, make figures, render clips (render_scene.py: a picture of
                     the scene; plot_windows.py: the pick windows of one row;
-                    run_harvest.py: one or two arms harvest a row, with a clip)
+                    run_harvest.py: one, two or three arms harvest a row, with a clip;
+                    watch_run.py: the same, replayed in MuJoCo's interactive viewer)
 tests/              tests for every module
 paper/              LaTeX (IEEE conference format)
 ```
