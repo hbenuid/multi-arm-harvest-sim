@@ -465,6 +465,71 @@ class ArmGapChecker:
     def gap(self, arm_q: Mapping[int, np.ndarray] = {}, involving: int | None = None) -> float:
         return self.closest(arm_q, involving)[0]
 
+    def clear_of(self, arm: int, others, at_least: float):
+        """A test q -> whether `arm` at q is at least `at_least` from each other arm in
+        each of the given postures (`others`: (other arm, q) pairs). The same answer as
+        apart({arm: q, other: q_other}, at_least) for every pair, but much faster when
+        asked often: the other arms' parts are placed once, every bounding-sphere bound
+        against all of them is one array operation, and only parts whose bounds come
+        closer than `at_least` are measured exactly."""
+        m, d = self.model, self.data
+        mine = np.array(self._geoms(arm))
+        r_mine = m.geom_rbound[mine]
+        placed = []  # per other arm: its geoms, and their poses in each posture given
+        by_arm: dict[int, list] = {}
+        for other, q in others:
+            by_arm.setdefault(other, []).append(q)
+        for other, qs in by_arm.items():
+            geoms = np.array(self._geoms(other))
+            pos = np.empty((len(qs), len(geoms), 3))
+            rot = np.empty((len(qs), len(geoms), 9))
+            for k, q in enumerate(qs):
+                self.set_state({other: q})
+                mujoco.mj_kinematics(m, d)
+                pos[k], rot[k] = d.geom_xpos[geoms], d.geom_xmat[geoms]
+            placed.append((geoms, pos, rot, m.geom_rbound[geoms]))
+
+        def clear(q) -> bool:
+            self.set_state({arm: q})
+            mujoco.mj_kinematics(m, d)
+            centers = d.geom_xpos[mine].copy()
+            for geoms, pos, rot, radii in placed:
+                gap = centers[None, :, None, :] - pos[:, None, :, :]
+                bound = np.linalg.norm(gap, axis=-1) - r_mine[None, :, None] - radii[None, None, :]
+                current = -1
+                for k, i, j in np.argwhere(bound < at_least):
+                    if k != current:  # put the other arm in posture k
+                        d.geom_xpos[geoms], d.geom_xmat[geoms] = pos[k], rot[k]
+                        current = k
+                    ga, gb = int(mine[i]), int(geoms[j])
+                    if mujoco.mj_geomDistance(m, d, ga, gb, 10.0, self._fromto) < at_least:
+                        return False
+            return True
+
+        return clear
+
+    def apart(self, arm_q: Mapping[int, np.ndarray], at_least: float) -> bool:
+        """Whether the given arms are at least `at_least` apart: the same answer as
+        gap(arm_q) >= at_least, but it stops at the first pair that is closer, and never
+        measures a pair whose bounding spheres are that far apart."""
+        self.set_state(arm_q)
+        mujoco.mj_kinematics(self.model, self.data)
+        pairs = self.pairs(arm_q.keys())
+        if not pairs:
+            return True
+        p = np.array(pairs)
+        centers, radii = self.data.geom_xpos, self.model.geom_rbound
+        bound = (
+            np.linalg.norm(centers[p[:, 0]] - centers[p[:, 1]], axis=1)
+            - radii[p[:, 0]]
+            - radii[p[:, 1]]
+        )
+        for k in np.flatnonzero(bound < at_least):
+            ga, gb = int(p[k, 0]), int(p[k, 1])
+            if mujoco.mj_geomDistance(self.model, self.data, ga, gb, 10.0, self._fromto) < at_least:
+                return False
+        return True
+
     def in_conflict(self, arm_q: Mapping[int, np.ndarray] = {}) -> bool:
         """True if two arms (or a carried apple) are closer than the clearance."""
         return self.gap(arm_q) < self.clearance

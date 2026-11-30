@@ -25,7 +25,7 @@ from harvest.coordination import (
     hold,
     reserved_pull_end,
 )
-from harvest.kinematics import branch_of, pick_pose
+from harvest.kinematics import branch_of, nearest_copy, pick_pose
 from harvest.orchard import Row, RowConfig
 from harvest.scene import HarvesterLayout, build_scene
 from harvest.trips import JointTrajectory, MotionLimits, Segment, time_path
@@ -387,3 +387,57 @@ def test_an_arm_may_change_its_own_future_only_if_it_stays_clear(bare_scene, mee
 def test_reservations_file_each_timeline_under_its_own_arm(bare_scene):
     with pytest.raises(ValueError):
         Reservations(bare_scene, {0: Timeline(1, np.zeros(6), 0.0)})
+
+
+# ------------------------------------------------------------------ steering detours
+
+
+def test_apart_agrees_with_the_exact_gap(bare_scene):
+    gaps = ArmGapChecker(bare_scene)
+    rng = np.random.default_rng(7)
+    lo, hi = np.full(6, -np.pi), np.full(6, np.pi)
+    for _ in range(150):
+        q = {0: rng.uniform(lo, hi), 1: rng.uniform(lo, hi)}
+        gap = gaps.gap(q)
+        for d in (0.0, 0.023, 0.05, 0.2):
+            assert gaps.apart(q, d) == (gap >= d), (gap, d)
+
+
+def test_keep_clear_of_looks_only_at_the_time_window(bare_scene):
+    # Arm 1 holds still at its release pose until t = 5, then parks. A pose of arm 0 right
+    # next to arm 1's release pose fails the test for a window before 5 and passes for one
+    # after arm 1 has parked.
+    q_rel = release_configuration(CollisionChecker(bare_scene, arms=[1]), 1)
+    q_park = parking_configuration(CollisionChecker(bare_scene, arms=[1]), 1)
+    move = time_path([q_rel, nearest_copy(q_park, q_rel)], MotionLimits(), 5.0)
+    timeline = Timeline(1, q_rel, 0.0, [Segment("wait", JointTrajectory.hold(q_rel, 0.0, 5.0))])
+    timeline.append(Segment("park", move))
+    res = Reservations(bare_scene, {0: Timeline(0, np.zeros(6)), 1: timeline})
+    gaps = ArmGapChecker(bare_scene)
+    alone = CollisionChecker(bare_scene, arms=[0])
+    rng = np.random.default_rng(3)
+    near = None
+    for _ in range(20000):
+        q = rng.uniform(np.full(6, -np.pi), np.full(6, np.pi))
+        if alone.in_collision(0.0, {0: q}):
+            continue
+        if gaps.gap({0: q, 1: q_rel}) < 0.01 and gaps.gap({0: q, 1: q_park}) > 0.2:
+            near = q
+            break
+    assert near is not None, "test setup: a pose of arm 0 next to arm 1 at the bin"
+    assert not res.keep_clear_of(0, [(1, 1.0, 3.0)])(near)
+    assert res.keep_clear_of(0, [(1, move.end + 1.0, move.end + 2.0)])(near)
+    assert not res.keep_clear_of(0, [(1, move.end + 1.0, move.end + 2.0), (1, 1.0, 3.0)])(near)
+
+
+def test_clear_of_agrees_with_asking_each_posture(bare_scene):
+    gaps = ArmGapChecker(bare_scene)
+    rng = np.random.default_rng(11)
+    lo, hi = np.full(6, -np.pi), np.full(6, np.pi)
+    others = [(1, rng.uniform(lo, hi)) for _ in range(8)]
+    for d in (0.023, 0.1):
+        clear = gaps.clear_of(0, others, d)
+        for _ in range(150):
+            q = rng.uniform(lo, hi)
+            expected = all(gaps.apart({0: q, 1: qo}, d) for _, qo in others)
+            assert clear(q) == expected

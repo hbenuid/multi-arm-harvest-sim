@@ -169,6 +169,40 @@ Same 3 rows, each run with two random draws (pull times, planner randomness), 41
   middle arm's motion (no pose does better: what remains is the base and shoulder), the
   middle arm's 18% of its neighbours' (best found 15%).
 
+### Going around instead of waiting (2026-11-30, third round)
+
+The user wants arms to pass around each other rather than wait. Until now a trip's path
+ignored the other arms and only its timing avoided them (a wait). Measured on 4 rows, 75%
+of the clashes happen while the arm travels to or from an apple (where a path can bend);
+5% at the apple. After a look at the literature (prioritized planning in configuration-time
+space, van den Berg & Overmars 2005; SI-RRT, Kerimov et al. ICAPS 2025; coupled planners
+such as dRRT* / Fast-dRRT*), the user chose detours around the neighbours' committed motion,
+keeping "first to plan keeps it" and the 0.3 s plan budget (decided 2026-11-30).
+
+How it works (`RunSettings.detour_tries`, `take_turns.Detours`): when a trip meets another
+arm while travelling, its travel is planned again (RRT-Connect, the same timing) keeping a
+margin clear of where that arm is from 0.5 s before to 0.5 s after the meeting; up to 2
+tries, each adding the next meeting. If no detour clears it, the trip waits as before. The
+timed arm-to-arm check of the finished plan is unchanged and still decides safety.
+
+Same 3 rows and two random draws as above (418 reachable):
+
+| Variant | Picked | Apples/min | Arm idle | Plan time p90 (real) |
+|---|---|---|---|---|
+| Park + spread + parking fix | 328 | 10.9 | 0.48 | 5-8 s |
+| + detours | 329 | 10.9 | 0.46 | 8-13 s (worst 258 s) |
+
+- 14 to 22 trips per row went around a neighbour, and the arms were idle a little less,
+  but no more apples were picked (paired differences 0, -9, 6, 0, 0, 4).
+- A detour makes the travel longer, so the arm is busy instead of idle for about the same
+  time; and the clashes that cost the most are with a neighbour at or near the same apple
+  stretch, or at the bin, where no path goes around.
+- Planning is slower (keeping clear is checked at every point of the search). The check is
+  vectorised (`ArmGapChecker.clear_of`, 8x faster than asking pair by pair).
+- Off by default (no gain, more planning). What is left of the gap to the ceiling is mostly
+  about where the arms are and which apples they take at once: arm spacing and heights (in
+  the M3 sweep) or assigning apples so neighbours work apart.
+
 ## Metrics
 
 - **Headline:** apples picked per minute against vehicle speed, for every method;

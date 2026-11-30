@@ -11,7 +11,7 @@ from harvest.coordination import Clash, Timeline, hold
 from harvest.kinematics import nearest_copy
 from harvest.orchard import RowConfig, generate_row
 from harvest.planners.soonest_closing import rank_candidates
-from harvest.planners.take_turns import Decision, clear_trip
+from harvest.planners.take_turns import Decision, Detours, clear_trip
 from harvest.scene import build_scene
 from harvest.sim import RunSettings, _Harvest, run_harvest
 from harvest.trips import first_collision
@@ -64,7 +64,7 @@ def first_candidate(harvest, t_ready):
     return out[0]
 
 
-def plan(harvest, reservations, t_ready, candidate):
+def plan(harvest, reservations, t_ready, candidate, detours=None):
     decision = Decision(None)
     trip = clear_trip(
         harvest.scene,
@@ -78,6 +78,7 @@ def plan(harvest, reservations, t_ready, candidate):
         SETTINGS.delay_step,
         SETTINGS.max_replans,
         decision,
+        detours=detours,
     )
     return trip, decision
 
@@ -104,6 +105,75 @@ def test_a_trip_waits_just_long_enough_for_the_other_arm(harvest):
     assert trip.depart < t_free + SETTINGS.delay_step + 0.5
     assert decision.tried >= 2  # planned again after the wait was found
     assert not decision.blocked_by
+
+
+# ------------------------------------------------------------------ going around
+
+
+class Avoidable(Blocking):
+    """Arm 1 blocks arm 0's trips that set off before t_free, but a trip whose travel was
+    planned around it (a detour) is clear when `way_around` is True. With way_around
+    False, no configuration passes the detour's test, so no detour can be planned."""
+
+    def __init__(self, harvest, t_free, other_end, way_around, at="transit out"):
+        super().__init__(harvest, t_free, other_end)
+        self.harvest, self.way_around, self.at = harvest, way_around, at
+        self.asked = []
+
+    def keep_clear_of(self, arm, windows, margin=0.02):
+        self.asked.append(list(windows))
+        return lambda q: self.way_around
+
+    def clash_of(self, arm, segments):
+        segments = list(segments)
+        depart = next(s.traj.start for s in segments if s.kind == "transit out")
+        self.checked.append(depart)
+        if self.harvest.kits[0].planner.keep_clear is not None and self.way_around:
+            return None
+        if depart >= self.t_free:
+            return None
+        meet = next((s.traj.start + 0.2 for s in segments if s.kind == self.at), None)
+        return Clash(1, depart + 0.2 if meet is None else meet)
+
+
+def test_a_trip_goes_around_the_other_arm_instead_of_waiting(harvest):
+    t_ready = 0.3
+    candidate = first_candidate(harvest, t_ready)
+    free, _ = plan(harvest, Blocking(harvest, -np.inf, 0.0), t_ready, candidate)
+    t_free = free.depart + 1.25
+    blocking = Avoidable(harvest, t_free, t_free + 5.0, way_around=True)
+    trip, _ = plan(harvest, blocking, t_ready, candidate, Detours())
+    assert trip is not None and trip.delay == 0.0 and trip.detoured
+    # The detour keeps clear of where arm 1 is around the meeting, not at all times.
+    ((other, t0, t1),) = blocking.asked[0]
+    assert other == 1 and t1 - t0 == pytest.approx(2 * Detours().window)
+    assert harvest.kits[0].planner.keep_clear is None  # never outlives the decision
+
+
+def test_with_no_way_around_the_trip_waits_as_before(harvest):
+    t_ready = 0.3
+    candidate = first_candidate(harvest, t_ready)
+    free, _ = plan(harvest, Blocking(harvest, -np.inf, 0.0), t_ready, candidate)
+    t_free = free.depart + 1.25
+    waited, _ = plan(harvest, Blocking(harvest, t_free, t_free + 5.0), t_ready, candidate)
+    blocking = Avoidable(harvest, t_free, t_free + 5.0, way_around=False)
+    trip, _ = plan(harvest, blocking, t_ready, candidate, Detours())
+    assert blocking.asked, "a detour was tried first"
+    assert trip is not None and not trip.detoured
+    assert trip.depart >= t_free and trip.delay == pytest.approx(waited.delay)
+    assert harvest.kits[0].planner.keep_clear is None
+
+
+def test_a_meeting_at_the_apple_is_not_worked_around(harvest):
+    # Only the travel can bend: on the apple the motion is fixed, so the trip waits.
+    t_ready = 0.3
+    candidate = first_candidate(harvest, t_ready)
+    free, _ = plan(harvest, Blocking(harvest, -np.inf, 0.0), t_ready, candidate)
+    t_free = free.depart + 1.25
+    blocking = Avoidable(harvest, t_free, t_free + 5.0, way_around=True, at="pull")
+    trip, _ = plan(harvest, blocking, t_ready, candidate, Detours())
+    assert not blocking.asked
+    assert trip is not None and trip.delay > 0 and not trip.detoured
 
 
 def test_an_idle_arm_that_blocks_for_good_is_reported(harvest):

@@ -56,6 +56,7 @@ from harvest.planners.soonest_closing import Travel, first_seen, rank_candidates
 from harvest.planners.take_turns import (
     ArmKit,
     Decision,
+    Detours,
     StripRules,
     TripTiming,
     choose,
@@ -116,6 +117,10 @@ class RunSettings:
     # arms, or cannot be made at all, the next trips of the arms that have not set off yet
     # are planned again with this arm first, and the better of the two orders is kept.
     plan_together: bool = False
+    # Go around another arm instead of waiting for it (decided 2026-11-30): a trip that
+    # meets another arm while travelling plans its travel again around it, up to this many
+    # times, before it waits (planners/take_turns.py, Detours). 0: always wait.
+    detour_tries: int = 0
     # How the arms share the wall: "take turns" (ours), or a baseline: "fixed zones",
     # "interlock", "wait outside" (planners/zones.py), "obstacle blind" (ours, planned as
     # if there were no branches; an arm that touches one stops and backs out).
@@ -356,6 +361,9 @@ class _Harvest:
         # both their ends are out of the branches' reach, and a blind park would pass
         # through a branch unnoticed (it has no pick to fail).
         self.row_strict = {a: CollisionChecker(scene, arms=[a], strict=True) for a in self.arms}
+        self.detours = None
+        if settings.detour_tries > 0 and settings.method == "take turns" and len(self.arms) > 1:
+            self.detours = Detours(tries=settings.detour_tries)
         self.strip = None
         if settings.method in ("interlock", "wait outside") and len(self.arms) > 1:
             lock = StripLock.for_scene(scene)
@@ -622,6 +630,8 @@ class _Harvest:
     def _count_waits(self, plan) -> None:
         if plan.delay > 0:
             self.counts["trips that wait for another arm"] += 1
+        if plan.detoured:
+            self.counts["trips that go around another arm"] += 1
         if any(s.kind == "to edge" for s in plan.segments):
             self.counts["trips that wait at the strip's edge"] += 1
 
@@ -679,6 +689,7 @@ class _Harvest:
                     settings.max_replans,
                     decision,
                     self.strip,
+                    self.detours,
                 )
                 if plan is not None:
                     break

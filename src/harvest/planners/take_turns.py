@@ -88,6 +88,7 @@ class TripPlan:
     let_go_by: float  # a pull still going here makes the arm let go
     q_release: np.ndarray
     delay: float = 0.0  # added to the landing to stay clear of other arms (s)
+    detoured: bool = False  # its travel was planned around another arm
     partial: bool = False  # turned down before the way back was planned
 
     @property
@@ -298,6 +299,24 @@ def shifted(plan: TripPlan, q_start, t_end: float, dt: float) -> list[Segment]:
 
 
 @dataclass(frozen=True)
+class Detours:
+    """Going around another arm instead of waiting for it (decided 2026-11-30).
+
+    When a trip meets another arm while travelling (to the apple or back to the bin), its
+    travel is planned again keeping clear of where that arm is from `window` seconds
+    before to `window` seconds after the meeting, up to `tries` times per trip, each try
+    adding the next meeting. Only if no detour clears it does the trip wait.
+    """
+
+    tries: int = 2
+    window: float = 0.5  # s
+    margin: float = 0.02  # m beyond the planning clearance
+
+
+TRAVEL = ("transit out", "transit back")
+
+
+@dataclass(frozen=True)
 class StripRules:
     """The shared strip as a lock (zones.StripLock): interlock, or wait outside."""
 
@@ -335,13 +354,54 @@ def clear_trip(
     max_replans: int,
     decision: Decision,
     strip: StripRules | None = None,
+    detours: Detours | None = None,
 ) -> TripPlan | None:
     """The earliest trip in this mode that stays clear of every other arm, or None.
 
     With `strip`, a trip must also keep out of the shared strip while another arm holds
     it: under interlock such a trip is not taken; under wait outside the arm goes to its
     edge of the strip first and waits there until the strip is free.
+
+    With `detours`, a trip that meets another arm while travelling first tries to go
+    around it (Detours); waiting comes after.
     """
+    try:
+        return _clear_trip(
+            scene,
+            kit,
+            reservations,
+            candidate,
+            t_ready,
+            timing,
+            trip,
+            rng,
+            delay_step,
+            max_replans,
+            decision,
+            strip,
+            detours,
+        )
+    finally:
+        kit.planner.keep_clear = None  # a detour test never outlives its trip
+
+
+def _clear_trip(
+    scene: Scene,
+    kit: ArmKit,
+    reservations: Reservations,
+    candidate: Candidate,
+    t_ready: float,
+    timing: TripTiming,
+    trip: TripSettings,
+    rng,
+    delay_step: float,
+    max_replans: int,
+    decision: Decision,
+    strip: StripRules | None = None,
+    detours: Detours | None = None,
+) -> TripPlan | None:
+    if strip is not None:
+        detours = None  # the strip rules decide who goes where
     arm = kit.arm
     timeline = reservations[arm]
     q_start, t_end = timeline.final_q, timeline.end
@@ -406,12 +466,23 @@ def clear_trip(
             if not prefix:
                 return None
 
-    for _ in range(max_replans + 1):
+    around: list[tuple[int, float, float]] = []  # where to keep clear of other arms
+    tries = detours.tries if detours is not None else 0
+    before = None  # the plan a detour is trying to improve, and its clash
+    for _ in range(max_replans + 1 + tries):
         plan = make(t_contact_min)
         decision.tried += 1
         if plan is None or plan.t_contact > deadline + 1e-9:
-            return None
-        clash = early[0] if plan.partial else blocked(plan.segments)
+            if before is None:
+                return None
+            # No way around: wait with the plan the detour started from.
+            plan, clash = before
+            around.clear()
+            kit.planner.keep_clear = None
+            tries = 0
+        else:
+            clash = _check(plan, blocked, early)
+        before = None
         if clash is not None and clash.other == -1:  # the strip is held
             if strip.wait_outside and not prefix:
                 prefix[:] = (
@@ -468,9 +539,20 @@ def clear_trip(
                     plan, clash = alternative, again
         if clash is None:
             plan.delay = delay
+            plan.detoured = bool(around)
             return plan
         if clash.other >= 0:
             decision.clashes.append(clash)
+        # Go around: plan the travel again, keeping clear of where that arm is then.
+        travelling = any(
+            s.kind in TRAVEL and s.traj.start <= clash.t <= s.traj.end for s in plan.segments
+        )
+        if tries > 0 and clash.other >= 0 and travelling:
+            around.append((clash.other, clash.t - detours.window, clash.t + detours.window))
+            kit.planner.keep_clear = reservations.keep_clear_of(arm, around, detours.margin)
+            tries -= 1
+            before = (plan, clash)
+            continue
         # Wait: the smallest delay at which the same trip, started later, would be clear.
         # Past the other arms' ends nothing they do changes any more.
         latest_other = max(
@@ -501,7 +583,15 @@ def clear_trip(
         delay += dt
         t_contact_min = plan.t_contact + dt
         prefix.clear()  # plan the whole trip again (the strip may be free by then)
+        # Later, the other arms are elsewhere: plan without the detour (it can come back).
+        around.clear()
+        kit.planner.keep_clear = None
     return None
+
+
+def _check(plan: TripPlan, blocked, early):
+    """The first clash of a plan (for a partial plan, the one that turned it down)."""
+    return early[0] if plan.partial else blocked(plan.segments)
 
 
 def _first_clear_delay(blocked, plan, q_start, t_end, step, k_max) -> float | None:
