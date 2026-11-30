@@ -426,13 +426,20 @@ def clear_trip(
         latest_other = max(
             (reservations[a].end for a in reservations.timelines if a != arm), default=t_end
         )
-        limit = min(deadline - plan.t_contact, latest_other - plan.depart + delay_step)
-        dt = _first_clear_delay(blocked, plan, q_start, t_end, delay_step, limit)
+        # In steps: no later than the apple's deadline allows (rounded down), and far
+        # enough that the other arms have done everything they committed to (rounded up:
+        # stopping a fraction of a step short leaves the trip overlapping their last
+        # moments, and the search would give up on a wait that works).
+        steps_deadline = int(np.floor((deadline - plan.t_contact) / delay_step + 1e-9))
+        steps_done = int(np.ceil((latest_other - plan.depart) / delay_step - 1e-9)) + 1
+        dt = _first_clear_delay(
+            blocked, plan, q_start, t_end, delay_step, min(steps_deadline, steps_done)
+        )
         if dt is None:
             decision.clashed = True
             # Is it another arm's waiting pose that is in the way? Then the trip would
             # clash even once that arm has done everything it committed to.
-            after = max(latest_other - plan.depart + delay_step, delay_step)
+            after = max(steps_done, 1) * delay_step
             idle = reservations.clash_of(arm, shifted(plan, q_start, t_end, after))
             if idle is not None and idle.t >= reservations[idle.other].end:
                 decision.blocked_by.add(idle.other)
@@ -443,16 +450,15 @@ def clear_trip(
     return None
 
 
-def _first_clear_delay(blocked, plan, q_start, t_end, step, limit) -> float | None:
-    """The earliest delay (a multiple of `step`, at most `limit`) at which the trip,
+def _first_clear_delay(blocked, plan, q_start, t_end, step, k_max) -> float | None:
+    """The earliest delay (a multiple of `step`, at most k_max steps) at which the trip,
     shifted in time, is clear: tries 1, 2, 4, 8, ... steps, then the steps in between."""
-    if limit < step:
+    if k_max < 1:
         return None
 
     def clear(k):
         return blocked(shifted(plan, q_start, t_end, k * step)) is None
 
-    k_max = int(np.floor(limit / step + 1e-9))
     lo, k = 0, 1
     while True:
         k = min(k, k_max)
