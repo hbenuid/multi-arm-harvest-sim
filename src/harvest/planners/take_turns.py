@@ -59,6 +59,7 @@ class ArmKit:
     q_park: np.ndarray
     idle_limit: float = -np.inf  # an arm holding still keeps behind this plane (y)
     park_after_trips: bool = True  # every way back ends with a move to the parking spot
+    parks: dict[int, np.ndarray] = field(default_factory=dict)  # parking pose by IK branch
     park_paths: dict = field(default_factory=dict, repr=False)  # cached, by start posture
 
 
@@ -107,6 +108,7 @@ class Decision:
     locked: bool = False  # interlock: some trip needed the strip while another arm held it
     waited_outside: bool = False  # wait outside: some trip waited at the edge of the strip
     blocked_by: set[int] = field(default_factory=set)  # arms whose idle pose blocked a trip
+    clashes: list[Clash] = field(default_factory=list)  # where trips met other arms first
 
 
 def way_back(
@@ -169,10 +171,11 @@ def park_move(kit: ArmKit, q_from, t0: float, trip: TripSettings) -> Segment | N
     straight on (decided 2026-11-30). The path keeps the whole arm out of the branches'
     reach (behind kit.idle_limit), so it is safe at any vehicle position without a
     replay, and it is planned once per starting posture and reused.
+
+    The preferred parking posture first; if the arm cannot get there from its posture
+    (changing some postures means stretching towards the row), the parking pose in
+    another posture, nearest first (kit.parks).
     """
-    goal = nearest_copy(kit.q_park, q_from)
-    if np.allclose(goal, q_from):
-        return None
     key = tuple(np.round(q_from, 9))
     if key not in kit.park_paths:
         checker = kit.planner.checker(False)  # vehicle frame: vehicle, ground, the arm
@@ -183,8 +186,17 @@ def park_move(kit: ArmKit, q_from, t0: float, trip: TripSettings) -> Segment | N
             return wall_side_extent(checker, kit.arm, q) <= kit.idle_limit
 
         rng = np.random.default_rng([kit.arm, abs(hash(key)) % 2**63])  # same start, same path
-        raw = rrt_connect(q_from, goal, valid, JOINT_LOWER, JOINT_UPPER, rng, 3000)
-        kit.park_paths[key] = None if raw is None else shortcut(raw, valid, rng)
+        others = [nearest_copy(q, q_from) for q in kit.parks.values()]
+        others.sort(key=lambda q: float(np.max(np.abs(q - q_from))))
+        goals = [nearest_copy(kit.q_park, q_from), *others]
+        kit.park_paths[key] = None
+        for goal in goals:
+            if any(np.allclose(g, q_from) for g in goals):
+                break  # parked already
+            raw = rrt_connect(q_from, goal, valid, JOINT_LOWER, JOINT_UPPER, rng, 3000)
+            if raw is not None:
+                kit.park_paths[key] = shortcut(raw, valid, rng)
+                break
     path = kit.park_paths[key]
     if path is None:
         return None
@@ -457,6 +469,8 @@ def clear_trip(
         if clash is None:
             plan.delay = delay
             return plan
+        if clash.other >= 0:
+            decision.clashes.append(clash)
         # Wait: the smallest delay at which the same trip, started later, would be clear.
         # Past the other arms' ends nothing they do changes any more.
         latest_other = max(

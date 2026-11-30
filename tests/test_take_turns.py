@@ -184,16 +184,50 @@ def test_a_trip_ends_parked_out_of_the_rows_reach(harvest):
     np.testing.assert_allclose(again.traj.q, move.traj.q)
 
 
+@pytest.mark.parametrize("n_arms", [2, 3])
+def test_every_arm_can_park_from_every_release_posture(n_arms):
+    # An arm releases in the posture it picked in. Some postures cannot be changed without
+    # stretching towards the row, so the arm parks in its own posture when the preferred
+    # one is out of its reach. A trip that cannot end parked leaves the arm over the bin,
+    # in its neighbours' way.
+    from harvest.collision import ArmGapChecker, wall_side_extent
+    from harvest.planners.take_turns import park_move
+    from harvest.scene import HarvesterLayout
+
+    scene = build_scene(generate_row(RowConfig(length=0.3), seed=4), HarvesterLayout(n_arms=n_arms))
+    h = _Harvest(scene, compute_windows(scene), SETTINGS, tuple(range(n_arms)))
+    gaps = ArmGapChecker(scene)
+    for arm, kit in h.kits.items():
+        checker = kit.planner.checker(False)
+        assert len(kit.parks) > 1
+        for branch, q_release in kit.releases.items():
+            move = park_move(kit, q_release, 0.0, SETTINGS.trip)
+            assert move is not None, (n_arms, arm, branch)
+            for q in move.traj.q[:: max(1, len(move.traj.q) // 50)]:
+                assert wall_side_extent(checker, arm, q) <= kit.idle_limit
+                assert not checker.in_collision(0.0, {arm: q})
+            cup = scene.mount_pose(arm, 0.0) @ scene.kinematics.fk(move.traj.q[-1])
+            np.testing.assert_allclose(cup, scene.park_pose(arm, 0.0), atol=1e-9)
+        # Parked in any posture, the arm is out of the way of the others at the bin or
+        # parked in any posture.
+        for q in kit.parks.values():
+            for other, okit in h.kits.items():
+                if other != arm:
+                    poses = [*okit.releases.values(), *okit.parks.values()]
+                    worst = min(gaps.gap({arm: q, other: p}) for p in poses)
+                    assert worst > gaps.clearance + 0.1, (n_arms, arm, other, worst)
+
+
 def test_arms_park_when_idle_and_skip_parking_when_the_next_trip_is_ready(harvest):
     result = run_harvest(harvest.scene, harvest.windows, SETTINGS)
     assert result.counts["parking moves skipped"] > 0
     for arm in result.arms:
         last = result.timelines[arm].segments[-1]
         assert last.kind == "park"  # every arm ends the run out of the way
-        kit = harvest.kits[arm]
-        np.testing.assert_allclose(
-            result.timelines[arm].final_q, nearest_copy(kit.q_park, last.traj.q[0]), atol=1e-9
+        cup = harvest.scene.mount_pose(arm, 0.0) @ harvest.scene.kinematics.fk(
+            result.timelines[arm].final_q
         )
+        np.testing.assert_allclose(cup, harvest.scene.park_pose(arm, 0.0), atol=1e-9)
     off = run_harvest(
         harvest.scene, harvest.windows, RunSettings(speed=0.03, seed=4, park_after_trips=False)
     )

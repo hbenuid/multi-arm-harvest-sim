@@ -130,6 +130,45 @@ neighbours, is still idle about a quarter of the time. Options from the literatu
 tried: conflict-based search ("try both arms first"), dynamic priority, and arms at two
 heights (Zhu & Vougioukas stack arms vertically).
 
+### Planning the arms together (2026-11-30, second round)
+
+The user asked to try planning all arms together. Planning in the arms' joint space (18
+joints) does not fit: the arms set off at different times and the pulls end at random, so a
+joint plan would be stale at every pull's end. What was tried is the form multi-robot
+planners use in practice, a search over who goes first (priority-based / conflict-based
+search, limited to the next trip): when an arm's trips meet a neighbour's trip that has
+not set off yet, both are planned again with this arm first, and the order with more trips,
+then the earlier landings, is kept (`RunSettings.plan_together`, off by default). Motion
+under way never changes, and the planner is charged one plan's budget per arm it plans.
+
+Same 3 rows, each run with two random draws (pull times, planner randomness), 418 reachable:
+
+| Variant | Picked | Apples/min | Arm idle |
+|---|---|---|---|
+| Ceiling: arms pass through each other (one draw, 209 reachable) | 202 / 209 (97%) | 13.6 | |
+| Park + spread (as before) | 337 | 11.1 | 0.51 |
+| + every posture can park (bug fix) | 328 | 10.9 | 0.48 |
+| + planning together | 340 | 11.2 | 0.48 |
+
+- Arms getting in each other's way cost about 15% of the harvest (the ceiling). A fifth
+  to a third of the clashes are with a trip not yet started (what planning together can
+  change); about half are with a neighbour's motion already under way, which no planner
+  order changes, only where the arms are and which apples they take; the rest are with a
+  neighbour waiting still.
+- Planning together beat the same run without it in 5 of 6 pairs (+2 apples per row on
+  average, spread 2.4): promising but not proven on 6 runs. It changed the order in about a
+  fifth of the times it looked (58 of 274).
+- The parking fix: outer arms that picked in some postures could not reach their parking
+  pose without stretching towards the row, so they waited over the bin. Each arm now parks
+  in its own posture when the preferred one is out of reach (a test checks every posture).
+  No measurable effect on the harvest (−1.5 apples per row, spread 3.8).
+- Noise: the same method on the same row with another random draw differs by up to 5
+  apples, so M3 needs many rows per setting.
+- The parking poses themselves are close to the best available: scored against
+  neighbours' motion from runs on other rows, the outer arms' poses block 2% of the
+  middle arm's motion (no pose does better: what remains is the base and shoulder), the
+  middle arm's 18% of its neighbours' (best found 15%).
+
 ## Metrics
 
 - **Headline:** apples picked per minute against vehicle speed, for every method;
@@ -170,7 +209,10 @@ protective stop takes a fraction of a second to brake); pull time drawn at rando
 simulated; the cup holds still on the apple during the pull (no stem
 stretch); a released apple is placed straight in the bin; the vehicle body is
 not checked against the row (the deck stays farther from the wall than any
-branch reaches, which a test checks). None of these is a shortcut that would
+branch reaches, which a test checks); pick windows are computed for the whole row
+before the run and their computing time is not charged to the clock (the scheduler
+only uses an apple's windows once the camera has seen it; a real robot would compute
+them as apples come into view). None of these is a shortcut that would
 stop the planner from running on a real robot.
 
 ## Milestones

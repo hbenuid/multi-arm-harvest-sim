@@ -287,6 +287,16 @@ def idle_limit_y(scene) -> float:
     return -(config.aisle_reach + scene.layout.planning_clearance)
 
 
+def _parking_solutions(checker: CollisionChecker, arm: int):
+    scene = checker.scene
+    limit = idle_limit_y(scene)
+    return [
+        s
+        for s in safe_ik(checker, arm, 0.0, scene.park_pose(arm, 0.0))
+        if wall_side_extent(checker, arm, s.q) <= limit
+    ]
+
+
 def parking_configuration(checker: CollisionChecker, arm: int) -> np.ndarray:
     """Joint angles for parking an idle arm out of the other arms' way.
 
@@ -294,17 +304,20 @@ def parking_configuration(checker: CollisionChecker, arm: int) -> np.ndarray:
     Of the IK solutions that are collision-free in `checker` and keep the whole arm behind
     idle_limit_y (so the row can slide past it), the one with the highest elbow.
     """
-    scene = checker.scene
-    limit = idle_limit_y(scene)
-    solutions = [
-        s
-        for s in safe_ik(checker, arm, 0.0, scene.park_pose(arm, 0.0))
-        if wall_side_extent(checker, arm, s.q) <= limit
-    ]
-    best = _highest_elbow(checker, arm, solutions)
+    best = _highest_elbow(checker, arm, _parking_solutions(checker, arm))
     if best is None:
         raise RuntimeError(f"arm {arm} cannot reach its parking pose safely")
     return best
+
+
+def parking_configurations(checker: CollisionChecker, arm: int) -> dict[int, np.ndarray]:
+    """The parking pose in every IK branch (arm posture) that reaches it safely.
+
+    An arm cannot change some postures (flip its elbow, say) without stretching out
+    towards the row, so an arm that picked in another posture than the preferred parking
+    one parks in its own posture instead.
+    """
+    return {s.branch: s.q for s in _parking_solutions(checker, arm)}
 
 
 # ------------------------------------------------------------------ arm to arm
