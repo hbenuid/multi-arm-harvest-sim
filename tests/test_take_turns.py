@@ -23,7 +23,9 @@ SETTINGS = RunSettings(speed=0.03, seed=4)
 @pytest.fixture(scope="module")
 def harvest():
     scene = build_scene(generate_row(RowConfig(length=1.2), seed=4))
-    return _Harvest(scene, compute_windows(scene), SETTINGS, (0, 1))
+    h = _Harvest(scene, compute_windows(scene), SETTINGS, (0, 1))
+    h.drive_continuously()
+    return h
 
 
 class Blocking:
@@ -133,6 +135,7 @@ def test_an_arm_that_only_blocks_while_busy_is_not_asked_to_park(harvest):
 
 def test_parking_moves_an_idle_arm_out_of_the_way_safely(harvest):
     h = _Harvest(harvest.scene, harvest.windows, SETTINGS, (0, 1))
+    h.drive_continuously()
     t = 2.0
     assert h.park_idle({1}, t)
     timeline = h.res[1]
@@ -152,6 +155,7 @@ def test_parking_moves_an_idle_arm_out_of_the_way_safely(harvest):
     assert not h.park_idle({1}, park.traj.end + 1.0)
     # A busy arm parks once its commitments end; those never change.
     h2 = _Harvest(harvest.scene, harvest.windows, SETTINGS, (0, 1))
+    h2.drive_continuously()
     q1 = h2.kits[1].q_default
     h2.res.commit(1, [hold("wait", q1, 0.0, 10.0)])
     committed = list(h2.res[1].segments)

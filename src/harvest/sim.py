@@ -57,7 +57,13 @@ from harvest.planners.take_turns import (
     clear_trip,
     way_back,
 )
-from harvest.planners.zones import METHODS, StripLock, clip_to_zones, edge_configuration
+from harvest.planners.zones import (
+    METHODS,
+    StripLock,
+    clip_to_zones,
+    edge_configuration,
+    reach,
+)
 from harvest.scene import Scene
 from harvest.trips import (
     JointTrajectory,
@@ -66,6 +72,7 @@ from harvest.trips import (
     TripSettings,
     first_collision,
 )
+from harvest.vehicle import ConstantSpeed, StopAndGo
 from harvest.windows import RowWindows
 
 
@@ -93,8 +100,13 @@ class RunSettings:
     clash_retry_after: float = 2.0
     early_exit_gain: float = 0.1  # leave early only if it saves at least this much (s)
     # How the arms share the wall: "take turns" (ours), or a baseline: "fixed zones",
-    # "interlock", "wait outside" (planners/zones.py).
+    # "interlock", "wait outside" (planners/zones.py), "obstacle blind" (ours, planned as
+    # if there were no branches; an arm that touches one stops and backs out).
     method: str = "take turns"
+    # "continuous" (at `speed`) or "stop and go" (vehicle.py; `speed` is then unused).
+    vehicle: str = "continuous"
+    drive_speed: float = 0.3  # stop and go: between stops (m/s)
+    drive_accel: float = 0.3  # stop and go: easing in and out (m/s^2)
     seed: int = 0
     trip: TripSettings = TripSettings()
 
@@ -108,10 +120,15 @@ class PickRecord:
     t_contact: float
     t_detach: float
     pull_time: float  # the drawn time the apple needed
-    outcome: str  # "picked" or "let go"
+    # "picked", "let go"; obstacle blind only: "hit" (touched a branch before the apple
+    # came off), "dropped" (stopped while carrying it, and lost it) or "stopped" (stopped
+    # because the other arm, stopped after a hit, was in its way)
+    outcome: str
     t_reserved: float  # the pull reservation ended here
+    t_depart: float = 0.0  # when the arm set off on this trip
     t_leave: float | None = None  # when the arm started backing off
     t_release: float | None = None  # when the apple was dropped over the bin
+    t_hit: float | None = None  # obstacle blind: when the arm touched a branch
 
 
 @dataclass
@@ -127,7 +144,7 @@ class PlanJob:
 class RunResult:
     scene: Scene
     settings: RunSettings
-    x0: float  # vehicle position at t = 0
+    vehicle: ConstantSpeed | StopAndGo  # where the vehicle is when
     arms: tuple[int, ...]
     timelines: dict[int, Timeline]
     picks: list[PickRecord]
@@ -158,7 +175,7 @@ class RunResult:
         return max(tl.end for tl in self.timelines.values())
 
     def vehicle_x(self, t: float) -> float:
-        return self.x0 + self.settings.speed * t
+        return self.vehicle.x(t)
 
     def arm_q(self, t: float, arm: int | None = None) -> np.ndarray:
         return self.timelines[self.arm if arm is None else arm].q(t)
@@ -172,12 +189,18 @@ class RunResult:
         return self.scene.mount_pose(arm, self.vehicle_x(t)) @ self.scene.kinematics.fk(q)
 
     def apple_positions(self, t: float) -> np.ndarray:
-        """Where every apple is at time t: on the tree, on a cup, or in the bin."""
+        """Where every apple is at time t: on the tree, on a cup, in the bin, or (dropped
+        after an obstacle-blind arm touched a branch) on the ground."""
         row = self.scene.row
         out = row.apples.copy()
         layout = self.scene.layout
         for k, p in enumerate(self.picks):
-            if p.outcome != "picked" or t < p.t_detach:
+            if p.outcome not in ("picked", "dropped") or t < p.t_detach:
+                continue
+            if p.outcome == "dropped" and t >= p.t_hit:
+                cup = self.cup_pose(p.t_hit, p.arm)
+                spot = cup[:3, 3] + row.apple_radii[p.apple] * cup[:3, 2]
+                out[p.apple] = [spot[0], spot[1], row.apple_radii[p.apple]]
                 continue
             if p.t_release is None or t < p.t_release:
                 cup = self.cup_pose(t, p.arm)
@@ -224,11 +247,13 @@ class RunResult:
         tried = {p.apple for p in self.picks}
         out = {
             "speed": self.settings.speed,
+            "average speed": self.vehicle.average_speed(self.end_time),
             "arms": len(self.arms),
             "apples": self.scene.row.n_apples,
             "reachable": len(self.reachable),
             "picked": len(picked),
             "let go": sum(p.outcome == "let go" for p in self.picks),
+            "stopped (blind)": sum(p.outcome in ("hit", "dropped", "stopped") for p in self.picks),
             "never tried": len(self.reachable - tried),
             "picked share of reachable": len(picked) / max(1, len(self.reachable)),
             "duration": self.end_time,
@@ -266,54 +291,28 @@ class _Harvest:
         self.reachable = {w.apple for w in windows.aware if w.arm in self.arms}
         if settings.method == "fixed zones":
             windows = clip_to_zones(windows, scene.row, scene.layout)
-        self.windows = windows
-        v = settings.speed
-        trip = settings.trip
-        own = {a: [w for w in windows.aware if w.arm == a] for a in self.arms}
-        if not any(own.values()):
+        self.blind = settings.method == "obstacle blind"
+        if self.blind:  # it believes the windows that ignore the branches
+            windows = RowWindows(
+                windows.n_apples, windows.arms, windows.settings, windows.blind, windows.blind
+            )
+        self.all_windows = windows
+        if not any(w.arm in self.arms for w in windows.aware):
             raise ValueError("no arm has a pick window in this row")
-        self.own = own
-        self.x0 = min(w.start for ws in own.values() for w in ws) - settings.lead
-        self.x_end = {a: max((w.end for w in own[a]), default=-np.inf) for a in self.arms}
-        retreat_reserve = trip.retreat_time * max(trip.slow_downs) + trip.sync_time
-        self.timing = TripTiming(
-            vehicle_x=self.vx,
-            t_at=self.t_at,
-            speed=v,
-            standoff=windows.settings.standoff,
-            longest_pull=settings.pull_time[1],
-            retreat_reserve=retreat_reserve,
-            window_margin=settings.window_margin,
-            release_time=settings.release_time,
-        )
-        self.travel = Travel(
-            reach=v * settings.reach_estimate,
-            approach=v * trip.approach_time + 0.005,
-            hold=v * (settings.assumed_pull + retreat_reserve) + settings.window_margin,
-            slack=v * settings.ready_slack,
-            reconfigure=v * settings.reconfigure_penalty,
-        )
-        self.seen_at = {
-            apple: first_seen(windows, apple, settings.lookahead)
-            for apple in range(windows.n_apples)
-        }
-        # Each arm's last usable position on each apple, for "last chance on any arm".
-        self.last_on = {
-            a: {
-                apple: max(w.end for w in windows.windows(apple, a)) - self.travel.hold
-                for apple in range(windows.n_apples)
-                if windows.windows(apple, a)
-            }
-            for a in self.arms
-        }
+        if settings.vehicle not in ("continuous", "stop and go"):
+            raise ValueError(f"unknown vehicle mode {settings.vehicle!r}")
+        trip = settings.trip
         self.kits = {}
+        sees = not self.blind  # does planning see the branches?
         for a in self.arms:
             alone = CollisionChecker(scene, arms=[a])
             self.kits[a] = ArmKit(
                 arm=a,
-                planner=TransitPlanner(scene, a, trip.limits, trip.max_iterations),
-                row_checker=CollisionChecker(scene, arms=[a]),
-                strict_checker=CollisionChecker(scene, arms=[a], strict=True),
+                planner=TransitPlanner(
+                    scene, a, trip.limits, trip.max_iterations, blind=self.blind
+                ),
+                row_checker=CollisionChecker(scene, arms=[a], obstacles=sees),
+                strict_checker=CollisionChecker(scene, arms=[a], obstacles=sees, strict=True),
                 q_default=release_configuration(alone, a),
                 releases=release_configurations(alone, a),
                 q_park=parking_configuration(alone, a),
@@ -321,6 +320,9 @@ class _Harvest:
         self.res = Reservations(
             scene, {a: Timeline(a, self.kits[a].q_default, 0.0) for a in self.arms}
         )
+        # Obstacle blind: what really happens when a plan meets a branch.
+        self.touch = {a: CollisionChecker(scene, arms=[a], touch=True) for a in self.arms}
+        self.hit_version = dict.fromkeys(self.arms, 0)
         self.strip = None
         if settings.method in ("interlock", "wait outside") and len(self.arms) > 1:
             lock = StripLock.for_scene(scene)
@@ -343,13 +345,58 @@ class _Harvest:
         self._plans = 0
         self.planner_free = 0.0
 
+    def use(self, vehicle, windows: RowWindows) -> None:
+        """Plan with this vehicle motion and these windows from now on."""
+        settings = self.settings
+        trip = settings.trip
+        self.vehicle = vehicle
+        self.windows = windows
+        v = vehicle.speed
+        retreat_reserve = trip.retreat_time * max(trip.slow_downs) + trip.sync_time
+        self.timing = TripTiming(
+            vehicle_x=self.vx,
+            t_at=self.t_at,
+            speed=v,
+            standoff=windows.settings.standoff,
+            longest_pull=settings.pull_time[1],
+            retreat_reserve=retreat_reserve,
+            window_margin=settings.window_margin,
+            release_time=settings.release_time,
+        )
+        self.travel = Travel(
+            reach=v * settings.reach_estimate,
+            approach=v * trip.approach_time + 0.005,
+            hold=v * (settings.assumed_pull + retreat_reserve) + settings.window_margin,
+            slack=v * settings.ready_slack,
+            reconfigure=v * settings.reconfigure_penalty,
+        )
+        self.own = {a: [w for w in windows.aware if w.arm == a] for a in self.arms}
+        self.x_end = {a: max((w.end for w in self.own[a]), default=-np.inf) for a in self.arms}
+        self.seen_at = {
+            apple: first_seen(windows, apple, settings.lookahead)
+            for apple in range(windows.n_apples)
+        }
+        # Each arm's last usable position on each apple, for "last chance on any arm".
+        self.last_on = {
+            a: {
+                apple: max(w.end for w in windows.windows(apple, a)) - self.travel.hold
+                for apple in range(windows.n_apples)
+                if windows.windows(apple, a)
+            }
+            for a in self.arms
+        }
+
     # ---------------------------------------------------------------- helpers
 
+    @property
+    def parked(self) -> bool:
+        return isinstance(self.vehicle, StopAndGo)
+
     def vx(self, t: float) -> float:
-        return self.x0 + self.settings.speed * t
+        return self.vehicle.x(t)
 
     def t_at(self, x: float) -> float:
-        return (x - self.x0) / self.settings.speed
+        return self.vehicle.t_at(x)
 
     def plan_rng(self) -> np.random.Generator:
         self._plans += 1
@@ -392,21 +439,17 @@ class _Harvest:
     # ---------------------------------------------------------------- the loop
 
     def run(self) -> RunResult:
-        for a in self.arms:
-            self.request(0.0, a, "trip")
-        while self.queue:
-            t_request, arm, seq, kind, data = heapq.heappop(self.queue)
-            if kind == "trip" and seq != self.trip_request.get(arm):
-                continue  # replaced by a later request
-            start = max(t_request, self.planner_free)
-            if kind == "exit":
-                self.pull_ended(arm, data, start)
-            else:
-                self.next_trip(arm, start)
+        if self.settings.vehicle == "stop and go":
+            self.run_stop_and_go()
+        else:
+            self.drive_continuously()
+            for a in self.arms:
+                self.request(0.0, a, "trip")
+            self.loop()
         return RunResult(
             scene=self.scene,
             settings=self.settings,
-            x0=self.x0,
+            vehicle=self.vehicle,
             arms=self.arms,
             timelines=dict(self.res.timelines),
             picks=self.picks,
@@ -414,6 +457,59 @@ class _Harvest:
             jobs=self.jobs,
             counts=self.counts,
         )
+
+    def drive_continuously(self) -> None:
+        """The vehicle drives at `speed`, from `lead` before the first window opens."""
+        windows = self.all_windows
+        x0 = min(w.start for w in windows.aware if w.arm in self.arms) - self.settings.lead
+        self.use(ConstantSpeed(x0, self.settings.speed), windows)
+
+    def run_stop_and_go(self) -> None:
+        """Park, pick everything in reach, drive one step on; repeat along the row.
+
+        A step is the shortest stretch of wall the arms cover together at any fruit
+        height, so the stops leave no gaps (planners/zones.py, Reach.covered_interval).
+        """
+        settings = self.settings
+        lo, hi = reach(self.scene.layout).covered_interval()
+        step = hi - lo
+        xs = [self.scene.row.apples[a][0] for a in self.reachable]
+        x_first, x_last = min(xs) - hi, max(xs) - lo
+        n_stops = int(np.ceil((x_last - x_first) / step - 1e-9)) + 1
+        vehicle = StopAndGo(x_first, settings.drive_speed, settings.drive_accel)
+        t = 0.0
+        for k in range(n_stops):
+            if k > 0:
+                t = vehicle.drive_to(t, x_first + k * step)
+            self.use(vehicle, self.open_at(vehicle.x_now))
+            for a in self.arms:
+                self.request(t, a, "trip")
+            self.loop()
+            t = max([t, self.planner_free] + [tl.end for tl in self.res.timelines.values()])
+        self.counts["stops"] = n_stops
+
+    def open_at(self, x: float) -> RowWindows:
+        """The windows a parked vehicle at x can use: open there, with room to land."""
+        margin = self.settings.window_margin
+        w = self.all_windows
+
+        def keep(ws):
+            return [o for o in ws if o.start + 0.005 <= x <= o.end - margin - 0.005]
+
+        return RowWindows(w.n_apples, w.arms, w.settings, keep(w.aware), keep(w.blind))
+
+    def loop(self) -> None:
+        while self.queue:
+            t_request, arm, seq, kind, data = heapq.heappop(self.queue)
+            if kind == "trip" and seq != self.trip_request.get(arm):
+                continue  # replaced by a later request
+            start = max(t_request, self.planner_free)
+            if kind == "exit":
+                self.pull_ended(arm, data, start)
+            elif kind == "hit":
+                self.hit(arm, data)
+            else:
+                self.next_trip(arm, start)
 
     def _job(self, arm: int, kind: str, start: float, wall: float) -> float:
         end = start + self.settings.plan_budget
@@ -427,7 +523,7 @@ class _Harvest:
         if arm in self.pulling:
             return  # its next trip is planned once the pull ends
         timeline = self.res[arm]
-        if self.vx(max(timeline.end, start)) >= self.x_end[arm]:
+        if not self.parked and self.vx(max(timeline.end, start)) >= self.x_end[arm]:
             return  # past the last window this arm has: done
         wall = time.perf_counter()
         decided = start + settings.plan_budget  # the plan is ready (and the world seen) then
@@ -497,6 +593,12 @@ class _Harvest:
             ]
             if decision.locked:
                 self.counts["decisions locked out of the strip"] += 1
+            if self.parked:  # nothing changes at a stop but what the other arms do
+                busy = [self.res[o].end for o in self.arms if o != arm and self.res[o].end > end]
+                if (decision.clashed or decision.locked) and busy:
+                    self.waiting.add(arm)
+                    self.request(min(busy + [end + settings.clash_retry_after]), arm, "trip")
+                return  # otherwise done at this stop
             if decision.clashed or decision.locked:
                 self.waiting.add(arm)
                 self.request(min([end + settings.clash_retry_after] + upcoming), arm, "trip")
@@ -533,15 +635,20 @@ class _Harvest:
             pull_time,
             outcome,
             plan.t_reserved,
+            t_depart=plan.depart,
         )
         self.picks.append(record)
         self.claims.setdefault(plan.apple, []).append(record)
         self.request(t_detach, arm, "exit", (record, plan))
+        if self.blind:
+            self.check_hits(arm, record, plan.depart)
 
     def pull_ended(self, arm: int, data, start: float) -> None:
         """The pull is over: leave early if possible, else keep the reserved way back;
         then plan the next trip."""
         record, plan = data
+        if record.outcome in ("hit", "dropped", "stopped"):
+            return  # stopped before the pull ended; see hit()
         settings = self.settings
         self.pulling.discard(arm)
         t_d = record.t_detach
@@ -590,7 +697,111 @@ class _Harvest:
         record.t_release = release.traj.start if carrying else None
         if record.t_leave < record.t_reserved or not carrying:
             self.freed(arm, end)
+        if self.blind:  # the way back may have changed: where does it meet a branch?
+            self.check_hits(arm, record, t_d)
         self.request(end, arm, "trip")
+
+    # ---------------------------------------------------------------- obstacle blind
+
+    def check_hits(self, arm: int, record: PickRecord, t_from: float) -> None:
+        """Replay the arm's committed motion from t_from against the real row, touch only
+        (what sets off a protective stop), and schedule the first touch as a hit. Any hit
+        scheduled before is void: the motion it was found in has changed."""
+        self.hit_version[arm] += 1
+        for seg in self.res[arm].segments:
+            if seg.traj.end <= t_from or seg.kind.startswith("wait") or seg.kind == "release":
+                continue
+            traj = seg.traj.after(t_from) if seg.traj.start < t_from else seg.traj
+            t = first_collision(self.touch[arm], arm, traj, self.vx)
+            if t is not None:
+                self.request(t, arm, "hit", (record, self.hit_version[arm], t))
+                return
+
+    def hit(self, arm: int, data) -> None:
+        """The arm touched a branch: it stops, backs out the way it came at the same pace,
+        and the pick fails (an apple it carried is lost). Touches while it backs out are
+        not counted again.
+
+        The other arm planned around where this one was going to be, not where it stopped.
+        If its motion would now come too close, it stops too, just before that, and backs
+        out the same way (its pick fails as well): what a cell's safety system would do.
+        """
+        record, version, t_hit = data
+        if version != self.hit_version[arm]:
+            return  # the motion it was found in has changed since
+        self.counts["hits"] += 1
+        self._stop(arm, record, t_hit, "hit")
+        for _ in range(4 * len(self.arms)):
+            clash = self.res.clash(self.res[arm], t_hit, strict=True)
+            if clash is None:
+                break
+            other = clash.other
+            if self.res[arm].end <= clash.t:  # this arm, back already, waits in the way
+                if not self.park_idle({arm}, t_hit):
+                    break
+                continue
+            if self.res[other].end <= clash.t:  # the other arm waits in the way
+                self.park_idle({other}, t_hit)
+            else:  # the other arm is moving into it: it stops and backs out too
+                t_stop = max(t_hit, clash.t - 2 * self.settings.delay_step)
+                current = self._trip_at(other, t_stop)
+                if current is not None:
+                    self.counts["trips stopped for the other arm"] += 1
+                    self._stop(other, current, t_stop, "stopped")
+            self._back_out(arm, record, t_hit, max_wait=self._others_busy(arm, t_hit))
+        if self.res.clash(self.res[arm], t_hit, strict=True) is not None:
+            raise RuntimeError(f"arm {arm} cannot back out after touching a branch")
+        self.counts["time lost to hits"] += self.res[arm].end - record.t_depart
+
+    def _trip_at(self, arm: int, t: float) -> PickRecord | None:
+        """The arm's trip under way at time t (set off, not yet back over the bin)."""
+        for p in reversed(self.picks):
+            if p.arm == arm and p.t_depart <= t:
+                end = p.t_release if p.t_release is not None else self.res[arm].end
+                return p if t < end and p.outcome not in ("hit", "dropped", "stopped") else None
+        return None
+
+    def _stop(self, arm: int, record: PickRecord, t_stop: float, why: str) -> None:
+        """Stop the arm at t_stop: the trip fails, and it backs out the way it came."""
+        carrying = record.outcome == "picked" and t_stop >= record.t_detach
+        record.outcome = "dropped" if carrying else why
+        record.t_hit, record.t_leave, record.t_release = t_stop, t_stop, None
+        self.pulling.discard(arm)
+        self.hit_version[arm] += 1  # any hit found further along is void now
+        self._back_out(arm, record, t_stop, max_wait=self._others_busy(arm, t_stop))
+        self.freed(arm, t_stop)
+        self.request(t_stop, arm, "trip")
+
+    def _others_busy(self, arm: int, t: float) -> float:
+        """How long after t the other arms' commitments run, plus a second: waiting that
+        long, an arm only meets them where they wait."""
+        ends = [self.res[o].end for o in self.arms if o != arm]
+        return max(ends + [t]) - t + 1.0
+
+    def _back_out(self, arm: int, record: PickRecord, t_stop: float, max_wait: float) -> None:
+        """From t_stop, retrace the trip in reverse to where it started, at the same pace,
+        after the shortest wait (in delay steps, up to max_wait) that keeps it clear of the
+        other arms. If none does, it backs out after max_wait anyway: then the arm in its
+        way is made to stop (see hit)."""
+        timeline = self.res[arm].until(t_stop)
+        ts, qs = self.res[arm].arrays()
+        keep = (ts >= record.t_depart) & (ts < t_stop - 1e-9)
+        path_t = np.append(ts[keep], t_stop)
+        path_q = np.vstack([qs[keep], self.res[arm].q(t_stop)])
+        back_t = t_stop + (t_stop - path_t[::-1])
+        q_stop = path_q[-1]
+        steps = int(round(max_wait / self.settings.delay_step))
+        for k in range(steps + 1):
+            wait = k * self.settings.delay_step
+            segments = []
+            if wait > 0:
+                hold = JointTrajectory.hold(q_stop, t_stop, t_stop + wait)
+                segments.append(Segment("stopped", hold))
+            segments.append(Segment("back out", JointTrajectory(back_t + wait, path_q[::-1])))
+            candidate = timeline.extended(segments)
+            if self.res.clash(candidate, t_stop, strict=True) is None:
+                break
+        self.res.timelines[arm] = candidate
 
     @staticmethod
     def _release_options(kit: ArmKit, branch: int):
