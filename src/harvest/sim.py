@@ -51,11 +51,13 @@ from harvest.planners.soonest_closing import Travel, first_seen, rank_candidates
 from harvest.planners.take_turns import (
     ArmKit,
     Decision,
+    StripRules,
     TripTiming,
     choose,
     clear_trip,
     way_back,
 )
+from harvest.planners.zones import METHODS, StripLock, clip_to_zones, edge_configuration
 from harvest.scene import Scene
 from harvest.trips import (
     JointTrajectory,
@@ -90,6 +92,9 @@ class RunSettings:
     # commitments change, when a new apple or window comes, or after this long (s).
     clash_retry_after: float = 2.0
     early_exit_gain: float = 0.1  # leave early only if it saves at least this much (s)
+    # How the arms share the wall: "take turns" (ours), or a baseline: "fixed zones",
+    # "interlock", "wait outside" (planners/zones.py).
+    method: str = "take turns"
     seed: int = 0
     trip: TripSettings = TripSettings()
 
@@ -199,7 +204,7 @@ class RunResult:
     def idle_time(self, arm: int) -> float:
         """Time the arm spends waiting: before trips, and after its last one."""
         tl = self.timelines[arm]
-        waits = sum(s.traj.duration for s in tl.segments if s.kind == "wait")
+        waits = sum(s.traj.duration for s in tl.segments if s.kind.startswith("wait"))
         return waits + (self.end_time - tl.end)
 
     def closest_arm_gap(self) -> float:
@@ -250,11 +255,18 @@ class _Harvest:
     """The state of one run: commitments, claims on apples, and the planner's queue."""
 
     def __init__(self, scene: Scene, windows: RowWindows, settings: RunSettings, arms):
-        self.scene, self.windows, self.settings = scene, windows, settings
+        self.scene, self.settings = scene, settings
         self.arms = tuple(arms)
         missing = set(self.arms) - set(windows.arms)
         if missing:
             raise ValueError(f"no pick windows for arms {sorted(missing)}")
+        if settings.method not in METHODS:
+            raise ValueError(f"unknown method {settings.method!r}; one of {METHODS}")
+        # Apples any arm can reach, whatever the method allows (the fair denominator).
+        self.reachable = {w.apple for w in windows.aware if w.arm in self.arms}
+        if settings.method == "fixed zones":
+            windows = clip_to_zones(windows, scene.row, scene.layout)
+        self.windows = windows
         v = settings.speed
         trip = settings.trip
         own = {a: [w for w in windows.aware if w.arm == a] for a in self.arms}
@@ -309,6 +321,16 @@ class _Harvest:
         self.res = Reservations(
             scene, {a: Timeline(a, self.kits[a].q_default, 0.0) for a in self.arms}
         )
+        self.strip = None
+        if settings.method in ("interlock", "wait outside") and len(self.arms) > 1:
+            lock = StripLock.for_scene(scene)
+            edge = {}
+            if settings.method == "wait outside":
+                edge = {
+                    a: edge_configuration(CollisionChecker(scene, arms=[a]), a, lock)
+                    for a in self.arms
+                }
+            self.strip = StripRules(lock, settings.method == "wait outside", edge)
         self.claims: dict[int, list[PickRecord]] = {}  # apple -> attempts, in order
         self.picks: list[PickRecord] = []
         self.jobs: list[PlanJob] = []
@@ -388,7 +410,7 @@ class _Harvest:
             arms=self.arms,
             timelines=dict(self.res.timelines),
             picks=self.picks,
-            reachable={w.apple for ws in self.own.values() for w in ws},
+            reachable=self.reachable,
             jobs=self.jobs,
             counts=self.counts,
         )
@@ -447,6 +469,7 @@ class _Harvest:
                     settings.delay_step,
                     settings.max_replans,
                     decision,
+                    self.strip,
                 )
                 if plan is not None:
                     break
@@ -472,7 +495,9 @@ class _Harvest:
                 for t in (self.t_at(w.start), self.t_at(self.seen_at[w.apple]))
                 if t > end + 1e-6
             ]
-            if decision.clashed:
+            if decision.locked:
+                self.counts["decisions locked out of the strip"] += 1
+            if decision.clashed or decision.locked:
                 self.waiting.add(arm)
                 self.request(min([end + settings.clash_retry_after] + upcoming), arm, "trip")
             else:
@@ -480,6 +505,8 @@ class _Harvest:
             return
         if chosen.delay > 0:
             self.counts["trips that wait for another arm"] += 1
+        if any(s.kind == "to edge" for s in chosen.segments):
+            self.counts["trips that wait at the strip's edge"] += 1
         self.commit(arm, chosen)
 
     def commit(self, arm: int, plan) -> None:
