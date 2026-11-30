@@ -41,6 +41,7 @@ import numpy as np
 from harvest.collision import (
     ArmGapChecker,
     CollisionChecker,
+    idle_limit_y,
     parking_configuration,
     release_configuration,
     release_configurations,
@@ -99,6 +100,11 @@ class RunSettings:
     # commitments change, when a new apple or window comes, or after this long (s).
     clash_retry_after: float = 2.0
     early_exit_gain: float = 0.1  # leave early only if it saves at least this much (s)
+    # Spread out: an apple within spread_radius (along the row) of another arm's current
+    # apple ranks as if its deadline came spread_penalty seconds later, so the arms tend to
+    # work different stretches at once instead of queuing (decided 2026-11-30).
+    spread_radius: float = 0.3  # m
+    spread_penalty: float = 5.0  # s
     # How the arms share the wall: "take turns" (ours), or a baseline: "fixed zones",
     # "interlock", "wait outside" (planners/zones.py), "obstacle blind" (ours, planned as
     # if there were no branches; an arm that touches one stops and backs out).
@@ -273,6 +279,8 @@ class RunResult:
         if len(self.arms) > 1:
             for a in self.arms:
                 out[f"picked by arm {a}"] = sum(p.arm == a for p in picked)
+            for a in self.arms:
+                out[f"idle share arm {a}"] = self.idle_time(a) / max(self.end_time, 1e-9)
         out.update(sorted(self.counts.items()))
         if arm_gap and len(self.arms) > 1:
             out["closest arm gap"] = self.closest_arm_gap()
@@ -322,6 +330,7 @@ class _Harvest:
                 q_default=release_configuration(alone, a),
                 releases=release_configurations(alone, a),
                 q_park=parking_configuration(alone, a),
+                idle_limit=idle_limit_y(scene),
             )
         self.res = Reservations(
             scene, {a: Timeline(a, self.kits[a].q_default, 0.0) for a in self.arms}
@@ -437,6 +446,25 @@ class _Harvest:
                     out.add(apple)
         return out
 
+    def spread_out(self, arm: int, ranking: dict[int, float], t: float) -> dict[int, float]:
+        """Rank apples near another arm's current apple as if their deadline came later:
+        the arms then tend to work different stretches of the wall at the same time."""
+        busy = [
+            self.scene.row.apples[p.apple][0]
+            for ps in self.claims.values()
+            for p in ps
+            if p.arm != arm and p.t_detach > t  # heading to it, or still pulling
+        ]
+        if not busy:
+            return ranking
+        penalty = self.settings.spread_penalty * self.vehicle.speed
+        out = dict(ranking)
+        for apple in out:
+            a = self.scene.row.apples[apple][0]
+            if any(abs(a - b) < self.settings.spread_radius for b in busy):
+                out[apple] += penalty
+        return out
+
     def last_chance(self, apples_out: set[int], t: float) -> dict[int, float]:
         """For each apple still open, its last chance on any arm that may still try it."""
         tried = {(p.arm, p.apple) for ps in self.claims.values() for p in ps if p.t_detach <= t}
@@ -538,9 +566,17 @@ class _Harvest:
             return  # past the last window this arm has: done
         wall = time.perf_counter()
         decided = start + settings.plan_budget  # the plan is ready (and the world seen) then
+        # The arm's last trip ends with a move to its parking spot. If that move has not
+        # started when this plan is ready, plan from over the bin instead and go straight
+        # on; if no trip comes of it, the arm parks as committed.
+        committed = timeline
+        last = timeline.segments[-1] if timeline.segments else None
+        if last is not None and last.kind == "park" and last.traj.start >= decided - 1e-9:
+            timeline = timeline.until(last.traj.start)
+            self.res.timelines[arm] = timeline
         t_ready = max(timeline.end, decided)
         out = self.unavailable(arm, decided)
-        last_chance = self.last_chance(out, decided)
+        last_chance = self.spread_out(arm, self.last_chance(out, decided), decided)
         kit = self.kits[arm]
         candidates = rank_candidates(
             self.windows,
@@ -590,6 +626,7 @@ class _Harvest:
         chosen = choose(options, ready_by, self.vx)
         end = self._job(arm, "trip", start, wall)
         if chosen is None:
+            self.res.timelines[arm] = committed  # it parks, as committed
             self.counts["decisions without a trip"] += 1
             if decision.blocked_by and self.park_idle(decision.blocked_by, end):
                 self.request(end, arm, "trip")
@@ -616,6 +653,8 @@ class _Harvest:
             else:
                 self.request(min([end + settings.retry_after] + upcoming), arm, "trip")
             return
+        if committed is not timeline:
+            self.counts["parking moves skipped"] += 1
         if chosen.delay > 0:
             self.counts["trips that wait for another arm"] += 1
         if any(s.kind == "to edge" for s in chosen.segments):

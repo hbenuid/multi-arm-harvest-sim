@@ -24,11 +24,12 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from harvest.collision import CollisionChecker
+from harvest.collision import CollisionChecker, wall_side_extent
 from harvest.coordination import Clash, Reservations, reserved_pull_end
-from harvest.kinematics import nearest_copy
+from harvest.kinematics import JOINT_LOWER, JOINT_UPPER, nearest_copy
 from harvest.planners.soonest_closing import Candidate
 from harvest.planners.zones import StripLock
+from harvest.rrt import rrt_connect, shortcut
 from harvest.scene import Scene
 from harvest.trips import (
     JointTrajectory,
@@ -40,6 +41,7 @@ from harvest.trips import (
     hold_on_apple,
     plan_outbound,
     plan_return,
+    time_path,
 )
 from harvest.windows import Window
 
@@ -55,6 +57,8 @@ class ArmKit:
     q_default: np.ndarray  # release posture, elbow up
     releases: dict[int, np.ndarray]  # release posture by IK branch
     q_park: np.ndarray
+    idle_limit: float = -np.inf  # an arm holding still keeps behind this plane (y)
+    park_paths: dict = field(default_factory=dict, repr=False)  # cached, by start posture
 
 
 @dataclass(frozen=True)
@@ -144,15 +148,46 @@ def way_back(
     if back is None:
         return None
     t_release = back.transit.end
-    return [
+    t_done = t_release + timing.release_time
+    segments = [
         Segment("retreat", back.retreat, apple, carrying),
         Segment("transit back", back.transit, apple, carrying),
-        Segment(
-            "release",
-            JointTrajectory.hold(q_release, t_release, t_release + timing.release_time),
-            apple,
-        ),
+        Segment("release", JointTrajectory.hold(q_release, t_release, t_done), apple),
     ]
+    park = park_move(kit, q_release, t_done, trip)
+    if park is not None:
+        segments.append(park)
+    return segments
+
+
+def park_move(kit: ArmKit, q_from, t0: float, trip: TripSettings) -> Segment | None:
+    """From over the bin to the arm's parking spot, out of the other arms' way.
+
+    Every trip ends with this move, so other arms never plan around an arm waiting over
+    the bin; when the arm's next trip is ready in time, it is dropped and the arm goes
+    straight on (decided 2026-11-30). The path keeps the whole arm out of the branches'
+    reach (behind kit.idle_limit), so it is safe at any vehicle position without a
+    replay, and it is planned once per starting posture and reused.
+    """
+    goal = nearest_copy(kit.q_park, q_from)
+    if np.allclose(goal, q_from):
+        return None
+    key = tuple(np.round(q_from, 9))
+    if key not in kit.park_paths:
+        checker = kit.planner.checker(False)  # vehicle frame: vehicle, ground, the arm
+
+        def valid(q):
+            if checker.in_collision(0.0, {kit.arm: q}):
+                return False
+            return wall_side_extent(checker, kit.arm, q) <= kit.idle_limit
+
+        rng = np.random.default_rng([kit.arm, abs(hash(key)) % 2**63])  # same start, same path
+        raw = rrt_connect(q_from, goal, valid, JOINT_LOWER, JOINT_UPPER, rng, 3000)
+        kit.park_paths[key] = None if raw is None else shortcut(raw, valid, rng)
+    path = kit.park_paths[key]
+    if path is None:
+        return None
+    return Segment("park", time_path(path, trip.limits, t0))
 
 
 def plan_trip(
