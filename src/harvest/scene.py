@@ -165,6 +165,8 @@ class Scene:
     carried_geom: dict[int, int]  # each arm's carried-apple sphere (see CollisionChecker)
     apple_mocap: np.ndarray  # mocap index of each apple
     camera: dict[str, int] = field(default_factory=dict)
+    # The same model without display meshes, same indices: what collision checkers copy.
+    collision_model: mujoco.MjModel | None = None
 
     def mount_pose(self, arm: int, vehicle_x: float) -> np.ndarray:
         """Pose (4x4) of an arm's mount frame in the world when the vehicle is at vehicle_x."""
@@ -446,7 +448,30 @@ def build_scene(
         frame.attach_body(_ur5e_spec(layout.tool, clearance).body("base"), f"arm{arm}/", "")
 
     model = spec.compile()
-    return _index(model, layout, row, arms)
+    scene = _index(model, layout, row, arms)
+    scene.collision_model = _collision_model(spec)
+    return scene
+
+
+def _collision_model(spec: mujoco.MjSpec) -> mujoco.MjModel:
+    """The same model without the arms' display meshes, for collision checkers.
+
+    Each checker works on its own copy of the model, and the UR5e's display meshes are
+    almost all of it (about 60 MB of a 64 MB model with a 2 m row). Collisions only involve
+    primitive shapes, so the mesh geoms become tiny spheres that collide with nothing:
+    every geom, body and joint keeps its index, and collision answers do not change
+    (tests/test_scene.py checks both).
+    """
+    for geom in spec.geoms:
+        if geom.type == mujoco.mjtGeom.mjGEOM_MESH:
+            if geom.contype or geom.conaffinity:
+                raise ValueError(f"mesh geom {geom.name!r} takes part in collisions")
+            geom.type = mujoco.mjtGeom.mjGEOM_SPHERE
+            geom.size = [0.001, 0.0, 0.0]
+            geom.meshname = ""
+    for mesh in list(spec.meshes):
+        spec.delete(mesh)
+    return spec.compile()
 
 
 def _index(model, layout, row, arms) -> Scene:

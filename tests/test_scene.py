@@ -194,3 +194,38 @@ def test_offscreen_render_of_the_scene(scene):
         renderer.update_scene(data, camera=scene.camera["chase"])
         image = renderer.render()
     assert image.shape == (120, 160, 3) and image.std() > 5.0
+
+
+def test_the_collision_model_keeps_every_index_and_every_answer(scene):
+    # Checkers copy a model without the display meshes (to save memory): every geom,
+    # body and joint must keep its index, and collision answers must not change.
+    import dataclasses
+
+    from harvest.collision import CollisionChecker
+    from harvest.kinematics import JOINT_LOWER, JOINT_UPPER
+
+    full, light = scene.model, scene.collision_model
+    assert light.nbuffer < full.nbuffer / 10
+    assert (light.ngeom, light.nbody, light.njnt, light.nq) == (
+        full.ngeom,
+        full.nbody,
+        full.njnt,
+        full.nq,
+    )
+    for g in range(full.ngeom):
+        assert light.geom(g).name == full.geom(g).name
+        if full.geom_type[g] != mujoco.mjtGeom.mjGEOM_MESH:
+            assert light.geom_type[g] == full.geom_type[g]
+            np.testing.assert_array_equal(light.geom_size[g], full.geom_size[g])
+        assert light.geom_contype[g] == full.geom_contype[g]
+        assert light.geom_conaffinity[g] == full.geom_conaffinity[g]
+    with_meshes = dataclasses.replace(scene, collision_model=None)
+    a, b = CollisionChecker(scene), CollisionChecker(with_meshes)
+    rng = np.random.default_rng(29)
+    row_x = scene.row.apples[:, 0]
+    for _ in range(200):
+        q = {arm: rng.uniform(JOINT_LOWER, JOINT_UPPER) for arm in scene.arms}
+        x = rng.uniform(row_x.min() - 1.0, row_x.max())
+        assert [(c.geom1, c.geom2) for c in a.contacts(x, q)] == [
+            (c.geom1, c.geom2) for c in b.contacts(x, q)
+        ]

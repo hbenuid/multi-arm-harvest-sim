@@ -70,7 +70,7 @@ class CollisionChecker:
         strict: bool = False,
     ):
         self.scene = scene
-        self.model = copy.deepcopy(scene.model)
+        self.model = copy.deepcopy(scene.collision_model or scene.model)
         self.data = mujoco.MjData(self.model)
         self.arms = tuple(scene.arms if arms is None else arms)
         unknown = set(self.arms) - set(scene.arms)
@@ -348,7 +348,7 @@ class ArmGapChecker:
 
     def __init__(self, scene, *, strict: bool = False, arms: Iterable[int] | None = None):
         self.scene = scene
-        self.model = copy.deepcopy(scene.model)
+        self.model = copy.deepcopy(scene.collision_model or scene.model)
         self.data = mujoco.MjData(self.model)
         self.arms = tuple(scene.arms if arms is None else arms)
         unknown = set(self.arms) - set(scene.arms)
