@@ -13,7 +13,7 @@ from harvest.orchard import RowConfig, generate_row
 from harvest.planners.soonest_closing import rank_candidates
 from harvest.planners.take_turns import Decision, clear_trip
 from harvest.scene import build_scene
-from harvest.sim import RunSettings, _Harvest
+from harvest.sim import RunSettings, _Harvest, run_harvest
 from harvest.trips import first_collision
 from harvest.windows import compute_windows
 
@@ -163,3 +163,54 @@ def test_parking_moves_an_idle_arm_out_of_the_way_safely(harvest):
     assert h2.res[1].segments[: len(committed)] == committed
     assert h2.res[1].segments[-1].kind == "park"
     assert h2.res[1].segments[-1].traj.start == pytest.approx(10.0)
+
+
+# ------------------------------------------------------------------ parking and spreading out
+
+
+def test_a_trip_ends_parked_out_of_the_rows_reach(harvest):
+    from harvest.collision import wall_side_extent
+    from harvest.planners.take_turns import park_move
+
+    kit = harvest.kits[0]
+    move = park_move(kit, kit.q_default, 5.0, SETTINGS.trip)
+    assert move is not None and move.kind == "park" and move.traj.start == 5.0
+    np.testing.assert_allclose(move.traj.q[-1], nearest_copy(kit.q_park, kit.q_default))
+    checker = kit.planner.checker(False)
+    for q in move.traj.q[:: max(1, len(move.traj.q) // 50)]:
+        assert wall_side_extent(checker, 0, q) <= kit.idle_limit  # safe at any vehicle position
+        assert not checker.in_collision(0.0, {0: q})
+    again = park_move(kit, kit.q_default, 9.0, SETTINGS.trip)  # planned once, reused
+    np.testing.assert_allclose(again.traj.q, move.traj.q)
+
+
+def test_arms_park_when_idle_and_skip_parking_when_the_next_trip_is_ready(harvest):
+    result = run_harvest(harvest.scene, harvest.windows, SETTINGS)
+    assert result.counts["parking moves skipped"] > 0
+    for arm in result.arms:
+        last = result.timelines[arm].segments[-1]
+        assert last.kind == "park"  # every arm ends the run out of the way
+        kit = harvest.kits[arm]
+        np.testing.assert_allclose(
+            result.timelines[arm].final_q, nearest_copy(kit.q_park, last.traj.q[0]), atol=1e-9
+        )
+    off = run_harvest(
+        harvest.scene, harvest.windows, RunSettings(speed=0.03, seed=4, park_after_trips=False)
+    )
+    assert not any(s.kind == "park" for tl in off.timelines.values() for s in tl.segments)
+
+
+def test_spreading_out_ranks_apples_near_another_arms_apple_later(harvest):
+    h = _Harvest(harvest.scene, harvest.windows, SETTINGS, (0, 1))
+    h.drive_continuously()
+    apples = harvest.scene.row.apples
+    near, far = 0, int(np.argmax(np.abs(apples[:, 0] - apples[0, 0])))
+    from harvest.sim import PickRecord
+
+    h.claims[near] = [PickRecord(1, near, 0, 0, 10.0, 20.0, 1.0, "picked", 22.0)]
+    ranking = {near: 1.0, far: 1.0}
+    spread = h.spread_out(0, ranking, t=5.0)
+    assert spread[near] == pytest.approx(1.0 + SETTINGS.spread_penalty * SETTINGS.speed)
+    assert spread[far] == 1.0
+    assert h.spread_out(0, ranking, t=25.0) == ranking  # that pull is over by then
+    assert h.spread_out(1, ranking, t=5.0) == ranking  # its own apple is not a reason

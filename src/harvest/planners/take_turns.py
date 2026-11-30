@@ -58,6 +58,7 @@ class ArmKit:
     releases: dict[int, np.ndarray]  # release posture by IK branch
     q_park: np.ndarray
     idle_limit: float = -np.inf  # an arm holding still keeps behind this plane (y)
+    park_after_trips: bool = True  # every way back ends with a move to the parking spot
     park_paths: dict = field(default_factory=dict, repr=False)  # cached, by start posture
 
 
@@ -154,7 +155,7 @@ def way_back(
         Segment("transit back", back.transit, apple, carrying),
         Segment("release", JointTrajectory.hold(q_release, t_release, t_done), apple),
     ]
-    park = park_move(kit, q_release, t_done, trip)
+    park = park_move(kit, q_release, t_done, trip) if kit.park_after_trips else None
     if park is not None:
         segments.append(park)
     return segments
@@ -465,8 +466,12 @@ def clear_trip(
         # enough that the other arms have done everything they committed to (rounded up:
         # stopping a fraction of a step short leaves the trip overlapping their last
         # moments, and the search would give up on a wait that works).
-        steps_deadline = int(np.floor((deadline - plan.t_contact) / delay_step + 1e-9))
         steps_done = int(np.ceil((latest_other - plan.depart) / delay_step - 1e-9)) + 1
+        steps_deadline = (  # a parked vehicle's windows never close: no deadline
+            int(np.floor((deadline - plan.t_contact) / delay_step + 1e-9))
+            if np.isfinite(deadline)
+            else steps_done
+        )
         dt = _first_clear_delay(
             blocked, plan, q_start, t_end, delay_step, min(steps_deadline, steps_done)
         )

@@ -23,8 +23,11 @@ Rules (docs/plan.md):
   missed, but stays open to another arm.
 - An apple is only considered once the front camera has seen it, `lookahead` metres of
   travel before the first window on it opens.
-- An idle arm waits over its share of the bin; when that blocks every trip of another arm,
-  it parks on its outer side.
+- Every trip ends with a move to the arm's parking spot, out of the other arms' way,
+  unless the arm's next trip is ready in time; then it goes straight on. An idle arm that
+  still blocks every trip of another arm parks too.
+- Spread out: apples near another arm's current apple rank a little later, so the arms
+  tend to work different stretches of the wall at the same time.
 
 Every random draw comes from generators derived from `seed`.
 """
@@ -104,7 +107,9 @@ class RunSettings:
     # apple ranks as if its deadline came spread_penalty seconds later, so the arms tend to
     # work different stretches at once instead of queuing (decided 2026-11-30).
     spread_radius: float = 0.3  # m
-    spread_penalty: float = 5.0  # s
+    spread_penalty: float = 5.0  # s (0: off)
+    # Every way back ends at the parking spot, unless the next trip is ready in time.
+    park_after_trips: bool = True
     # How the arms share the wall: "take turns" (ours), or a baseline: "fixed zones",
     # "interlock", "wait outside" (planners/zones.py), "obstacle blind" (ours, planned as
     # if there were no branches; an arm that touches one stops and backs out).
@@ -331,6 +336,7 @@ class _Harvest:
                 releases=release_configurations(alone, a),
                 q_park=parking_configuration(alone, a),
                 idle_limit=idle_limit_y(scene),
+                park_after_trips=settings.park_after_trips,
             )
         self.res = Reservations(
             scene, {a: Timeline(a, self.kits[a].q_default, 0.0) for a in self.arms}
@@ -417,11 +423,6 @@ class _Harvest:
 
     def t_at(self, x: float) -> float:
         return self.vehicle.t_at(x)
-
-    def keep_clear_of_others(self, arm: int) -> None:
-        """The arm's paths go around where the other arms wait once their committed trips
-        are done (the timed check handles their moving trips)."""
-        self.kits[arm].planner.keep_clear = {b: self.res[b].final_q for b in self.arms if b != arm}
 
     def plan_rng(self) -> np.random.Generator:
         self._plans += 1
@@ -570,7 +571,6 @@ class _Harvest:
         if not self.parked and self.vx(max(timeline.end, start)) >= self.x_end[arm]:
             return  # past the last window this arm has: done
         wall = time.perf_counter()
-        self.keep_clear_of_others(arm)
         decided = start + settings.plan_budget  # the plan is ready (and the world seen) then
         # The arm's last trip ends with a move to its parking spot. If that move has not
         # started when this plan is ready, plan from over the bin instead and go straight
@@ -718,7 +718,6 @@ class _Harvest:
         if carrying and early + settings.early_exit_gain <= record.t_reserved:
             wall = time.perf_counter()
             kit = self.kits[arm]
-            self.keep_clear_of_others(arm)
             for q_release in self._release_options(kit, plan.window.branch):
                 back = way_back(
                     self.scene,
@@ -923,7 +922,6 @@ class _Harvest:
             if np.allclose(goal, timeline.final_q):
                 continue  # parked already
             t_start = max(t, timeline.end)
-            self.keep_clear_of_others(b)
             traj = kit.planner.plan(timeline.final_q, goal, t_start, self.plan_rng())
             if traj is None or first_collision(self.row_strict[b], b, traj, self.vx) is not None:
                 continue
