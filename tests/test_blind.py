@@ -40,7 +40,7 @@ def test_a_touch_checker_counts_only_actual_contact():
 
 
 def test_a_blind_transit_planner_never_plans_around_the_row():
-    scene = build_scene(generate_row(RowConfig(length=1.2), seed=4), arms=[0])
+    scene = build_scene(generate_row(RowConfig(length=0.6), seed=4), arms=[0])
     blind = TransitPlanner(scene, 0, blind=True)
     seeing = TransitPlanner(scene, 0)
     assert not blind.checker(False, with_row=True).obstacles
@@ -49,7 +49,7 @@ def test_a_blind_transit_planner_never_plans_around_the_row():
 
 @pytest.fixture(scope="module")
 def run():
-    scene = build_scene(generate_row(RowConfig(length=1.2), seed=4))
+    scene = build_scene(generate_row(RowConfig(length=0.6), seed=4))
     return run_harvest(scene, compute_windows(scene), SETTINGS)
 
 

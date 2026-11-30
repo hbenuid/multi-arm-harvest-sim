@@ -84,16 +84,28 @@ class HarvesterLayout:
     deck_width: float = 1.4  # deck extent across the row
     deck_overhang: float = 0.5  # deck extends this far past the outer arms along the row
     chassis_clearance: float = 0.45  # ground to the underside of the chassis
-    bin_size: tuple[float, float, float] = (0.6, 0.5, 0.35)  # along row, across, height
+    # The bin gives each arm a 30 cm share along the row (0.6 m for two arms, 0.9 m for
+    # three), so drop spots stay 30 cm apart (decided 2026-11-30).
+    bin_share: float = 0.3  # along the row, per arm
+    bin_depth: float = 0.5  # across the row
+    bin_height: float = 0.35
     bin_offset: float = 0.6  # base axis to bin centre, away from the wall
     drop_height: float = 0.15  # cup lip above the bin rim when releasing
     # Where an idle arm parks when it is in another arm's way: the cup, pointing down, this
     # far from its base (outward along the row, away from the wall, up). Outward is away
     # from the other arms; see park_point.
     park_offset: tuple[float, float, float] = (0.4, -0.35, 0.15)
+    # A middle arm has no outer side: it parks straight back and high, clear of both
+    # neighbours at the bin (3 arms; decided 2026-11-30).
+    park_rise_middle: float = 0.6
     clearance: float = 0.02  # required gap between arm and obstacles / vehicle
     planning_buffer: float = 0.003  # extra room kept when choosing what to try
     tool: ToolConfig = ToolConfig()
+
+    @property
+    def bin_size(self) -> tuple[float, float, float]:
+        """Along the row, across, height (m)."""
+        return (self.bin_share * self.n_arms, self.bin_depth, self.bin_height)
 
     def arm_mount(self, arm: int) -> np.ndarray:
         """Base position of arm `arm` in the vehicle frame. Arm 0 is the front one (+x)."""
@@ -142,7 +154,10 @@ class HarvesterLayout:
     def park_point(self, arm: int) -> np.ndarray:
         """Where the cup lip is when the arm is parked out of the other arms' way."""
         dx, dy, dz = self.park_offset
-        return self.arm_mount(arm) + np.array([self.outward(arm) * dx, dy, dz])
+        side = self.outward(arm)
+        if side == 0:
+            dz = self.park_rise_middle
+        return self.arm_mount(arm) + np.array([side * dx, dy, dz])
 
 
 @dataclass

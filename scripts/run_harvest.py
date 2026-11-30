@@ -20,14 +20,14 @@ from harvest.orchard import BRANCH_DENSITIES, RowConfig, generate_row  # noqa: E
 from harvest.paths import RESULTS_DIR  # noqa: E402
 from harvest.planners.zones import METHODS  # noqa: E402
 from harvest.render import render_run  # noqa: E402
-from harvest.scene import build_scene  # noqa: E402
+from harvest.scene import HarvesterLayout, build_scene  # noqa: E402
 from harvest.sim import RunSettings, run_harvest  # noqa: E402
 from harvest.windows import compute_windows  # noqa: E402
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--arms", type=int, choices=[1, 2], default=2)
+    parser.add_argument("--arms", type=int, choices=[1, 2, 3], default=2)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--branches", choices=sorted(BRANCH_DENSITIES), default="typical")
     parser.add_argument("--length", type=float, default=2.0, help="metres of row with fruit")
@@ -42,7 +42,8 @@ def main():
 
     config = RowConfig(length=args.length, branches=BRANCH_DENSITIES[args.branches])
     # One arm runs where the front arm sits in the two-arm layout.
-    scene = build_scene(generate_row(config, seed=args.seed), arms=list(range(args.arms)))
+    layout = HarvesterLayout(n_arms=max(2, args.arms))
+    scene = build_scene(generate_row(config, seed=args.seed), layout, arms=list(range(args.arms)))
     clock = time.perf_counter()
     windows = compute_windows(scene)
     print(f"pick windows: {time.perf_counter() - clock:.1f} s")

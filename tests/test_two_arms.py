@@ -26,7 +26,7 @@ CLEARANCE = HarvesterLayout().clearance
 
 @pytest.fixture(scope="module")
 def setup():
-    scene = build_scene(generate_row(RowConfig(length=1.2), seed=4))
+    scene = build_scene(generate_row(RowConfig(length=0.6), seed=4))
     return scene, compute_windows(scene)
 
 

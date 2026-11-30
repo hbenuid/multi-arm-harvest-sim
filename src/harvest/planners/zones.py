@@ -144,39 +144,52 @@ def clip_to_zones(windows: RowWindows, row: Row, layout: HarvesterLayout) -> Row
 
 @dataclass(frozen=True)
 class StripLock:
-    """The shared strip as a lock (interlock and wait outside)."""
+    """The shared strips as locks (interlock and wait outside): one strip between each
+    pair of neighbouring arms. Whichever arm has its cup in a strip holds that strip."""
 
     scene: Scene
-    lo: float  # along x, vehicle frame
-    hi: float
-    y_min: float  # the cup is in the strip only closer to the wall than this
-    pad: float = 0.5  # the lock is held this long before entering and after leaving (s)
+    strips: tuple[tuple[float, float], ...]  # (lo, hi) along x, vehicle frame
+    y_min: float  # the cup is in a strip only closer to the wall than this
+    pad: float = 0.5  # a strip is held this long before entering and after leaving (s)
     dt: float = 0.02  # cup positions are sampled this often (s)
     # Holds per segment, kept with the segment itself so a reused id never matches.
     _cache: dict = field(default_factory=dict, repr=False, compare=False)
 
     @classmethod
     def for_scene(cls, scene: Scene, pad: float = 0.5) -> StripLock:
-        lo, hi = reach(scene.layout).strip()
-        return cls(scene, lo, hi, idle_limit_y(scene), pad)
+        r = reach(scene.layout)
+        strips = tuple(r.strip(a, a + 1) for a in range(scene.layout.n_arms - 1))
+        return cls(scene, strips, idle_limit_y(scene), pad)
+
+    @property
+    def lo(self) -> float:  # the strip's extent, with two arms
+        return min(s[0] for s in self.strips)
+
+    @property
+    def hi(self) -> float:
+        return max(s[1] for s in self.strips)
 
     def inside(self, arm: int, qs: np.ndarray) -> np.ndarray:
-        """For each posture, is the arm's cup in the strip?"""
+        """For each posture (rows) and strip (columns), is the arm's cup in that strip?"""
         mount = self.scene.layout.arm_mount(arm)
         kin = self.scene.kinematics
         cups = np.array([mount + kin.fk(q)[:3, 3] for q in qs])
-        return (cups[:, 0] >= self.lo) & (cups[:, 0] <= self.hi) & (cups[:, 1] > self.y_min)
+        near = cups[:, 1] > self.y_min
+        return np.stack(
+            [(cups[:, 0] >= lo) & (cups[:, 0] <= hi) & near for lo, hi in self.strips], axis=1
+        )
 
-    def held(self, arm: int, segments, t_from: float = -np.inf) -> list[tuple[float, float]]:
-        """The intervals during which these segments hold the lock (padded), from t_from."""
-        out = []
+    def held(self, arm: int, segments, t_from: float = -np.inf) -> list[list[tuple[float, float]]]:
+        """For each strip, the intervals during which these segments hold it (padded)."""
+        out: list[list] = [[] for _ in self.strips]
         for seg in segments:
             if seg.traj.end < t_from or seg.kind.startswith("wait") or seg.kind == "release":
                 continue
-            out += self._held_by(arm, seg)
-        return merge_intervals(out)
+            for k, intervals in enumerate(self._held_by(arm, seg)):
+                out[k] += intervals
+        return [merge_intervals(o) for o in out]
 
-    def _held_by(self, arm: int, seg: Segment) -> list[tuple[float, float]]:
+    def _held_by(self, arm: int, seg: Segment) -> list[list[tuple[float, float]]]:
         entry = self._cache.get((arm, id(seg)))
         if entry is not None and entry[0] is seg:
             return entry[1]
@@ -184,70 +197,86 @@ class StripLock:
         ts = np.linspace(seg.traj.start, seg.traj.end, n)
         ins = self.inside(arm, np.array([seg.traj(t) for t in ts]))
         out = []
-        for k in np.flatnonzero(ins):
+        for k in range(len(self.strips)):
             # A sample inside stands for the stretch to its neighbours.
-            out.append((ts[max(k - 1, 0)] - self.pad, ts[min(k + 1, n - 1)] + self.pad))
-        out = merge_intervals(out)
+            spans = [
+                (ts[max(j - 1, 0)] - self.pad, ts[min(j + 1, n - 1)] + self.pad)
+                for j in np.flatnonzero(ins[:, k])
+            ]
+            out.append(merge_intervals(spans))
         self._cache[(arm, id(seg))] = (seg, out)
         return out
 
-    def held_by_others(self, arm: int, reservations, t_from: float) -> list[tuple[float, float]]:
-        """When other arms hold the lock, from t_from on."""
-        out = []
+    def held_by_others(self, arm: int, reservations, t_from: float) -> list[list]:
+        """For each strip, when other arms hold it, from t_from on."""
+        out: list[list] = [[] for _ in self.strips]
         for other, timeline in reservations.timelines.items():
             if other != arm:
-                out += self.held(other, timeline.segments, t_from)
-        return merge_intervals(out)
+                for k, intervals in enumerate(self.held(other, timeline.segments, t_from)):
+                    out[k] += intervals
+        return [merge_intervals(o) for o in out]
 
     def pick_conflict(
         self, arm: int, apple_x: float, t_contact: float, vehicle_x, reservations
     ) -> float | None:
-        """A quick check before planning a trip: if the cup would be on the apple inside the
-        strip (from landing through the shortest pull) while another arm holds the lock,
-        when that hold ends. Trips this lets through are checked in full afterwards."""
+        """A quick check before planning a trip: if the cup would be on the apple inside a
+        strip (from landing through the shortest pull) while another arm holds it, when
+        that hold ends. Trips this lets through are checked in full afterwards."""
         t1 = t_contact + 0.5
-        if not any(self.lo <= apple_x - vehicle_x(t) <= self.hi for t in (t_contact, t1)):
-            return None
-        for lo, hi in self.held_by_others(arm, reservations, t_contact - self.pad):
-            if lo < t1 + self.pad and t_contact - self.pad < hi:
-                return hi
-        return None
+        held = None
+        until = None
+        for k, (lo, hi) in enumerate(self.strips):
+            if not any(lo <= apple_x - vehicle_x(t) <= hi for t in (t_contact, t1)):
+                continue
+            if held is None:
+                held = self.held_by_others(arm, reservations, t_contact - self.pad)
+            for a, b in held[k]:
+                if a < t1 + self.pad and t_contact - self.pad < b:
+                    until = b if until is None else max(until, b)
+        return until
 
     def conflict(self, arm: int, segments: list[Segment], reservations) -> float | None:
-        """If these segments would need the strip while another arm holds it: when the
-        last such hold ends. None if they never meet."""
+        """If these segments would need a strip while another arm holds it: when the last
+        such hold ends. None if they never meet."""
         if not segments:
             return None
         mine = self.held(arm, segments)
-        if not mine:
+        if not any(mine):
             return None
-        t_from = segments[0].traj.start
+        others = self.held_by_others(arm, reservations, segments[0].traj.start)
         until = None
-        for other, timeline in reservations.timelines.items():
-            if other == arm:
-                continue
-            for lo, hi in self.held(other, timeline.segments, t_from):
-                if any(lo < m_hi and m_lo < hi for m_lo, m_hi in mine):
+        for k in range(len(self.strips)):
+            for lo, hi in others[k]:
+                if any(lo < m_hi and m_lo < hi for m_lo, m_hi in mine[k]):
                     until = hi if until is None else max(until, hi)
         return until
 
 
 def edge_configuration(checker: CollisionChecker, arm: int, lock: StripLock) -> np.ndarray:
-    """Where an arm waits for the strip (wait outside): the cup at the arm's edge of the
-    strip, pointing at the wall, with the whole arm out of the branches' reach.
+    """Where an arm waits for a strip (wait outside): the cup pointing at the wall, with
+    the whole arm out of the branches' reach (so it is outside every strip, which only
+    starts closer to the wall). An end arm waits just past the outer edge of its strip; a
+    middle arm, which shares a strip on each side, in front of its own base.
 
-    Searched over a small grid next to the edge, nearest the strip and the wall first.
+    Searched over a small grid, nearest the target and the wall first.
     """
     scene = checker.scene
     layout = scene.layout
     side = layout.outward(arm)
-    edge = lock.hi if side > 0 else lock.lo
+    mount_x = layout.arm_mount(arm)[0]
+    if side > 0:
+        x0 = max(hi for lo, hi in lock.strips if lo <= mount_x)
+    elif side < 0:
+        x0 = min(lo for lo, hi in lock.strips if hi >= mount_x)
+    else:
+        x0 = mount_x
     limit = idle_limit_y(scene)
-    for dx in (0.05, 0.1, 0.15, 0.2):
+    offsets = (0.05, 0.1, 0.15, 0.2) if side else (0.0, 0.1, -0.1, 0.2)
+    for dx in offsets:
         for y in (-0.42, -0.45, -0.5, -0.55):
             for z in (1.5, 1.65, 1.8, 1.35):
-                point = np.array([edge + side * dx, y, z])
+                point = np.array([x0 + (side or 1.0) * dx, y, z])
                 for s in safe_ik(checker, arm, 0.0, pick_pose(point, 0.0, [0.0, 1.0, 0.0])):
                     if wall_side_extent(checker, arm, s.q) <= limit:
                         return s.q
-    raise RuntimeError(f"arm {arm} has no waiting pose at the edge of the strip")
+    raise RuntimeError(f"arm {arm} has no waiting pose at the edge of its strip")
