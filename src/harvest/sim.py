@@ -111,6 +111,16 @@ class RunSettings:
     # work different stretches at once instead of queuing (decided 2026-11-30).
     spread_radius: float = 0.3  # m
     spread_penalty: float = 5.0  # s (0: off)
+    # Stronger ways to keep neighbours apart (experiment, 2026-11-30):
+    # "nudge" (the above), "keep out" (an apple within spread_radius of another arm's
+    # current apple is not tried at all), or "no crossing" (nor an apple the arm would
+    # reach across another arm's reach for: base-to-apple stretches along the row that
+    # overlap, or come within spread_radius). Either hard rule lets an apple through when
+    # its last chance comes within spread_urgent seconds, so it is not lost to the rule.
+    spread_rule: str = "nudge"
+    spread_urgent: float = 10.0  # s
+    # Nudge only apples also within this height of the other arm's apple (None: any).
+    spread_height: float | None = None  # m
     # Every way back ends at the parking spot, unless the next trip is ready in time.
     park_after_trips: bool = True
     # Plan together (experiment, 2026-11-30): when an arm's trip has to wait for the other
@@ -468,24 +478,57 @@ class _Harvest:
                     out.add(apple)
         return out
 
-    def spread_out(self, arm: int, ranking: dict[int, float], t: float) -> dict[int, float]:
-        """Rank apples near another arm's current apple as if their deadline came later:
-        the arms then tend to work different stretches of the wall at the same time."""
+    def spread_out(
+        self, arm: int, ranking: dict[int, float], t: float, out: set[int] | None = None
+    ) -> dict[int, float]:
+        """Keep the arms working different stretches of the wall at the same time.
+
+        Nudge: rank apples near another arm's current apple as if their deadline came
+        later. Keep out / no crossing: add such apples to `out` (not tried) unless their
+        last chance is close (RunSettings.spread_rule).
+        """
+        settings = self.settings
+        apples = self.scene.row.apples
         busy = [
-            self.scene.row.apples[p.apple][0]
+            (p.arm, apples[p.apple])
             for ps in self.claims.values()
             for p in ps
             if p.arm != arm and p.t_detach > t  # heading to it, or still pulling
         ]
         if not busy:
             return ranking
-        penalty = self.settings.spread_penalty * self.vehicle.speed
-        out = dict(ranking)
-        for apple in out:
-            a = self.scene.row.apples[apple][0]
-            if any(abs(a - b) < self.settings.spread_radius for b in busy):
-                out[apple] += penalty
-        return out
+        rule, radius = settings.spread_rule, settings.spread_radius
+        if rule not in ("nudge", "keep out", "no crossing"):
+            raise ValueError(f"unknown spread rule {rule!r}")
+        v = self.vehicle.speed
+        x_now = self.vx(t)
+        mount_x = {a: self.scene.layout.arm_mount(a)[0] for a in self.arms}
+
+        def stretch(a, x):  # along the row: from the arm's base to the apple (world x)
+            base = x_now + mount_x[a]
+            return min(base, x), max(base, x)
+
+        result = dict(ranking)
+        for apple, deadline_x in ranking.items():
+            p = apples[apple]
+            if rule == "no crossing":
+                lo, hi = stretch(arm, p[0])
+                near = any(
+                    lo < b_hi + radius and b_lo < hi + radius
+                    for b_lo, b_hi in (stretch(o, b[0]) for o, b in busy)
+                )
+            else:
+                height = np.inf if settings.spread_height is None else settings.spread_height
+                near = any(abs(p[0] - b[0]) < radius and abs(p[2] - b[2]) < height for _, b in busy)
+            if not near:
+                continue
+            if rule == "nudge":
+                result[apple] += settings.spread_penalty * v
+                continue
+            urgent = deadline_x - x_now <= v * settings.spread_urgent
+            if out is not None and not self.parked and not urgent:
+                out.add(apple)
+        return result
 
     def last_chance(self, apples_out: set[int], t: float) -> dict[int, float]:
         """For each apple still open, its last chance on any arm that may still try it."""
@@ -652,7 +695,7 @@ class _Harvest:
             self.res.timelines[arm] = timeline
         t_ready = max(timeline.end, decided)
         out = self.unavailable(arm, decided)
-        last_chance = self.spread_out(arm, self.last_chance(out, decided), decided)
+        last_chance = self.spread_out(arm, self.last_chance(out, decided), decided, out)
         kit = self.kits[arm]
         candidates = rank_candidates(
             self.windows,

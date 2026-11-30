@@ -318,3 +318,67 @@ def test_spreading_out_ranks_apples_near_another_arms_apple_later(harvest):
     assert spread[far] == 1.0
     assert h.spread_out(0, ranking, t=25.0) == ranking  # that pull is over by then
     assert h.spread_out(1, ranking, t=5.0) == ranking  # its own apple is not a reason
+
+
+def _spread_setup(harvest, settings, apples):
+    """A harvest whose row has these apples (vehicle frame x at t = 5 s, height z), and arm
+    1 (the rear one, base at x = -0.4) busy with apple 0 until t = 20 s."""
+    import dataclasses
+
+    from harvest.sim import PickRecord
+
+    h = _Harvest(harvest.scene, harvest.windows, settings, (0, 1))
+    h.drive_continuously()
+    t = 5.0
+    x_now = h.vx(t)
+    fake = np.array([[x_now + x, 0.0, z] for x, z in apples])
+    h.scene = dataclasses.replace(h.scene, row=dataclasses.replace(h.scene.row, apples=fake))
+    h.claims = {0: [PickRecord(1, 0, 0, 0, 10.0, 20.0, 1.0, "picked", 22.0)]}
+    later = x_now + 1.0  # last chance 33 s away: not urgent
+    soon = x_now + 0.1  # 3 s away: urgent
+    return h, t, later, soon
+
+
+def test_keeping_out_skips_apples_near_a_neighbours_apple_unless_urgent(harvest):
+    settings = RunSettings(speed=0.03, seed=4, spread_rule="keep out", spread_radius=0.4)
+    # Arm 1 works at x = 0.2; apple 1 is 15 cm from it, apple 2 50 cm.
+    h, t, later, soon = _spread_setup(harvest, settings, [(0.2, 1.5), (0.35, 1.5), (0.7, 1.5)])
+    out = set()
+    ranking = {1: later, 2: later}
+    assert h.spread_out(0, ranking, t, out) == ranking  # ranks unchanged: skipped instead
+    assert out == {1}
+    out = set()
+    h.spread_out(0, {1: soon, 2: later}, t, out)
+    assert out == set()  # about to be lost: the rule lets it through
+
+
+def test_no_crossing_skips_apples_the_arm_would_reach_across_its_neighbour_for(harvest):
+    settings = RunSettings(speed=0.03, seed=4, spread_rule="no crossing", spread_radius=0.1)
+    # Arm 1 (base -0.4) reaches forward to x = 0.2. Arm 0 (base +0.4):
+    #   apple 1 at 0.25: its reach (0.25..0.4) comes within 10 cm of arm 1's (-0.4..0.2);
+    #   apple 2 at 0.5: clear of it;
+    #   apple 3 at -0.6: 80 cm from arm 1's apple, but reaching for it crosses arm 1.
+    h, t, later, _ = _spread_setup(
+        harvest, settings, [(0.2, 1.5), (0.25, 1.5), (0.5, 1.5), (-0.6, 1.5)]
+    )
+    out = set()
+    h.spread_out(0, {1: later, 2: later, 3: later}, t, out)
+    assert out == {1, 3}
+
+
+def test_a_height_split_nudges_only_apples_near_in_height_too(harvest):
+    settings = RunSettings(
+        speed=0.03, seed=4, spread_radius=0.45, spread_penalty=15.0, spread_height=0.3
+    )
+    h, t, later, _ = _spread_setup(harvest, settings, [(0.2, 1.5), (0.3, 1.6), (0.3, 2.0)])
+    spread = h.spread_out(0, {1: later, 2: later}, t, set())
+    assert spread[1] == pytest.approx(later + 15.0 * 0.03)  # close along the row and in height
+    assert spread[2] == later  # 50 cm higher: left alone
+
+
+def test_an_unknown_spread_rule_is_refused(harvest):
+    h, t, later, _ = _spread_setup(
+        harvest, RunSettings(speed=0.03, spread_rule="sideways"), [(0.2, 1.5), (0.3, 1.5)]
+    )
+    with pytest.raises(ValueError):
+        h.spread_out(0, {1: later}, t, set())

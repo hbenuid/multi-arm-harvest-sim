@@ -203,6 +203,33 @@ Same 3 rows and two random draws as above (418 reachable):
   about where the arms are and which apples they take at once: arm spacing and heights (in
   the M3 sweep) or assigning apples so neighbours work apart.
 
+### Choosing apples so neighbours work apart (2026-11-30, fourth round)
+
+Instead of resolving clashes, avoid them: rules for which apple an arm takes next, given
+the apples its neighbours are on (`RunSettings.spread_rule`, `spread_radius`,
+`spread_penalty`, `spread_height`). The hard rules let an apple through when its last chance
+is under 10 s away, so no apple is lost to the rule itself. Same 3 rows x 2 draws:
+
+| Rule | Picked (of 418) | Apples/min | Paired vs today (per row) |
+|---|---|---|---|
+| Today: nudge (within 30 cm: 5 s later) | 328 | 10.9 | |
+| No spreading at all | 331 | 10.9 | +0.5 (spread 1.5) |
+| Bigger nudge (45 cm, 15 s) | 344 | 11.4 | +2.7 (spread 4.4) |
+| Keep out (never within 40 cm) | 289 | 9.7 | -6.5 (spread 7.4) |
+| No crossing (never reach across a neighbour's reach) | 322 | 10.6 | -1.0 (spread 3.7) |
+| Height split (bigger nudge, only within 30 cm in height) | 350 | 11.6 | +3.7 (spread 1.2; 6 of 6) |
+
+The height split was chosen as the best of five on these rows, so it was checked on three
+fresh rows (seeds 4-6, two draws each, 422 reachable): 312 against 307 for today's rule
+(+0.8 per row, spread 2.9; better in 3, worse in 2). Most of its first lead was luck of the
+rows; a small gain may be real.
+
+- Today's nudge does nothing measurable by itself (the earlier gain was parking).
+- Hard rules lose: an arm that may not take the apples near its neighbour mostly sits idle.
+- Soft rules that look at height as well as distance along the row do best; the arms can
+  share a stretch of wall if one works high and the other low.
+- Defaults are unchanged; switching to the height split is the user's call.
+
 ## Metrics
 
 - **Headline:** apples picked per minute against vehicle speed, for every method;
