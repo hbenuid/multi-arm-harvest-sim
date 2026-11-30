@@ -25,9 +25,10 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from harvest.collision import CollisionChecker
-from harvest.coordination import Reservations, reserved_pull_end
+from harvest.coordination import Clash, Reservations, reserved_pull_end
 from harvest.kinematics import nearest_copy
 from harvest.planners.soonest_closing import Candidate
+from harvest.planners.zones import StripLock
 from harvest.scene import Scene
 from harvest.trips import (
     JointTrajectory,
@@ -35,6 +36,7 @@ from harvest.trips import (
     Segment,
     TransitPlanner,
     TripSettings,
+    first_collision,
     hold_on_apple,
     plan_outbound,
     plan_return,
@@ -84,7 +86,8 @@ class TripPlan:
 
     @property
     def depart(self) -> float:
-        return next(s.traj.start for s in self.segments if s.kind == "transit out")
+        """When the arm sets off (the end of any waiting first)."""
+        return next(s.traj.start for s in self.segments if s.kind != "wait")
 
     @property
     def back_start(self) -> float:
@@ -96,6 +99,8 @@ class Decision:
     plan: TripPlan | None
     tried: int = 0  # trips planned (including replans after a delay)
     clashed: bool = False  # some trip could not be made clear of the other arms
+    locked: bool = False  # interlock: some trip needed the strip while another arm held it
+    waited_outside: bool = False  # wait outside: some trip waited at the edge of the strip
     blocked_by: set[int] = field(default_factory=set)  # arms whose idle pose blocked a trip
 
 
@@ -236,12 +241,37 @@ def shifted(plan: TripPlan, q_start, t_end: float, dt: float) -> list[Segment]:
     Only an estimate (the apple has moved by then), used to find how long to wait before
     planning the trip again for real.
     """
-    moving = [s for s in plan.segments if s.kind != "wait"]
-    depart = moving[0].traj.start
+    k = next(i for i, s in enumerate(plan.segments) if s.kind != "wait")
+    depart = plan.segments[k].traj.start
     return [
         Segment("wait", JointTrajectory.hold(q_start, t_end, depart + dt)),
-        *(s.shifted(dt) for s in moving),
+        *(s.shifted(dt) for s in plan.segments[k:]),
     ]
+
+
+@dataclass(frozen=True)
+class StripRules:
+    """The shared strip as a lock (zones.StripLock): interlock, or wait outside."""
+
+    lock: StripLock
+    wait_outside: bool = False
+    edge_q: dict[int, np.ndarray] = field(default_factory=dict)  # wait outside: per arm
+
+
+def _to_edge(scene, kit, q_start, t_end, t_ready, q_edge, until, timing, rng):
+    """Wait outside: from the start to the arm's waiting pose at the edge of the strip,
+    and hold there until `until`. None if no safe way there is found."""
+    goal = nearest_copy(q_edge, q_start)
+    traj = kit.planner.plan(q_start, goal, t_ready, rng)
+    if traj is None or first_collision(kit.row_checker, kit.arm, traj, timing.vehicle_x):
+        return None
+    out = []
+    if t_ready > t_end + 1e-9:
+        out.append(Segment("wait", JointTrajectory.hold(q_start, t_end, t_ready)))
+    out.append(Segment("to edge", traj))
+    if until > traj.end + 1e-9:
+        out.append(Segment("wait at edge", JointTrajectory.hold(goal, traj.end, until)))
+    return out
 
 
 def clear_trip(
@@ -256,8 +286,14 @@ def clear_trip(
     delay_step: float,
     max_replans: int,
     decision: Decision,
+    strip: StripRules | None = None,
 ) -> TripPlan | None:
-    """The earliest trip in this mode that stays clear of every other arm, or None."""
+    """The earliest trip in this mode that stays clear of every other arm, or None.
+
+    With `strip`, a trip must also keep out of the shared strip while another arm holds
+    it: under interlock such a trip is not taken; under wait outside the arm goes to its
+    edge of the strip first and waits there until the strip is free.
+    """
     arm = kit.arm
     timeline = reservations[arm]
     q_start, t_end = timeline.final_q, timeline.end
@@ -267,19 +303,34 @@ def clear_trip(
     t_contact_min = timing.t_at(candidate.earliest_contact_x)
     delay = 0.0
     early: list = [None]
+    prefix: list[Segment] = []  # the way to the edge of the strip (wait outside)
 
-    def reject(segments):  # the way there or the pull already clashes
-        early[0] = reservations.clash_of(arm, segments)
+    def blocked(segments):
+        """What stands in the way of these segments: a clash with another arm, or (as a
+        Clash with other = -1, at the time the strip comes free) a held strip."""
+        clash = reservations.clash_of(arm, segments)
+        if clash is None and strip is not None:
+            until = strip.lock.conflict(arm, segments, reservations)
+            if until is not None:
+                return Clash(-1, until)
+        return clash
+
+    def reject(segments):  # the way there or the pull is already blocked
+        early[0] = blocked(prefix + segments)
         return early[0] is not None
 
-    for _ in range(max_replans + 1):
+    def make(t_contact_min):
+        start_q, start_t, ready = q_start, t_end, t_ready
+        if prefix:
+            start_q, start_t = prefix[-1].traj.q[-1], prefix[-1].traj.end
+            ready = start_t
         plan = plan_trip(
             scene,
             kit,
             window,
-            q_start,
-            t_end,
-            t_ready,
+            start_q,
+            start_t,
+            ready,
             t_contact_min,
             q_release,
             timing,
@@ -287,10 +338,55 @@ def clear_trip(
             rng,
             reject,
         )
+        if plan is not None and prefix:
+            plan.segments = prefix + plan.segments
+        return plan
+
+    if strip is not None:  # a quick look first: is the apple in the strip, and held?
+        apple_x = float(scene.row.apples[window.apple][0])
+        until = strip.lock.pick_conflict(
+            arm, apple_x, t_contact_min, timing.vehicle_x, reservations
+        )
+        if until is not None:
+            if not strip.wait_outside:
+                decision.locked = True
+                return None
+            prefix[:] = (
+                _to_edge(scene, kit, q_start, t_end, t_ready, strip.edge_q[arm], until, timing, rng)
+                or []
+            )
+            if not prefix:
+                return None
+
+    for _ in range(max_replans + 1):
+        plan = make(t_contact_min)
         decision.tried += 1
         if plan is None or plan.t_contact > deadline + 1e-9:
             return None
-        clash = early[0] if plan.partial else reservations.clash_of(arm, plan.segments)
+        clash = early[0] if plan.partial else blocked(plan.segments)
+        if clash is not None and clash.other == -1:  # the strip is held
+            if strip.wait_outside and not prefix:
+                prefix[:] = (
+                    _to_edge(
+                        scene,
+                        kit,
+                        q_start,
+                        t_end,
+                        t_ready,
+                        strip.edge_q[arm],
+                        clash.t,
+                        timing,
+                        rng,
+                    )
+                    or []
+                )
+                if not prefix:
+                    return None
+                decision.waited_outside = True
+                continue  # plan again from the edge
+            if not strip.wait_outside:
+                decision.locked = True
+                return None
         if clash is not None and clash.t >= plan.back_start and q_release is not kit.q_default:
             # The way back or the release clashes: try the default release posture.
             pull = next(s for s in plan.segments if s.kind == "pull")
@@ -319,7 +415,7 @@ def clear_trip(
                     plan.let_go_by,
                     kit.q_default,
                 )
-                again = reservations.clash_of(arm, alternative.segments)
+                again = blocked(alternative.segments)
                 if again is None or again.t > clash.t:
                     plan, clash = alternative, again
         if clash is None:
@@ -331,7 +427,7 @@ def clear_trip(
             (reservations[a].end for a in reservations.timelines if a != arm), default=t_end
         )
         limit = min(deadline - plan.t_contact, latest_other - plan.depart + delay_step)
-        dt = _first_clear_delay(reservations, arm, plan, q_start, t_end, delay_step, limit)
+        dt = _first_clear_delay(blocked, plan, q_start, t_end, delay_step, limit)
         if dt is None:
             decision.clashed = True
             # Is it another arm's waiting pose that is in the way? Then the trip would
@@ -343,17 +439,18 @@ def clear_trip(
             return None
         delay += dt
         t_contact_min = plan.t_contact + dt
+        prefix.clear()  # plan the whole trip again (the strip may be free by then)
     return None
 
 
-def _first_clear_delay(reservations, arm, plan, q_start, t_end, step, limit) -> float | None:
+def _first_clear_delay(blocked, plan, q_start, t_end, step, limit) -> float | None:
     """The earliest delay (a multiple of `step`, at most `limit`) at which the trip,
     shifted in time, is clear: tries 1, 2, 4, 8, ... steps, then the steps in between."""
     if limit < step:
         return None
 
     def clear(k):
-        return reservations.clash_of(arm, shifted(plan, q_start, t_end, k * step)) is None
+        return blocked(shifted(plan, q_start, t_end, k * step)) is None
 
     k_max = int(np.floor(limit / step + 1e-9))
     lo, k = 0, 1
