@@ -3,6 +3,8 @@
     uv run python scripts/run_harvest.py               # two arms -> results/harvest_2arms.mp4
     uv run python scripts/run_harvest.py --arms 1      # the front arm alone
     uv run python scripts/run_harvest.py --speed 0.04 --branches dense --seed 3
+    uv run python scripts/run_harvest.py --method interlock --no-video
+    uv run python scripts/run_harvest.py --vehicle "stop and go"
     uv run python scripts/run_harvest.py --no-video
 
 The clip plays `--speedup` times faster than real time.
@@ -16,6 +18,7 @@ os.environ.setdefault("MUJOCO_GL", "egl")
 
 from harvest.orchard import BRANCH_DENSITIES, RowConfig, generate_row  # noqa: E402
 from harvest.paths import RESULTS_DIR  # noqa: E402
+from harvest.planners.zones import METHODS  # noqa: E402
 from harvest.render import render_run  # noqa: E402
 from harvest.scene import build_scene  # noqa: E402
 from harvest.sim import RunSettings, run_harvest  # noqa: E402
@@ -29,6 +32,8 @@ def main():
     parser.add_argument("--branches", choices=sorted(BRANCH_DENSITIES), default="typical")
     parser.add_argument("--length", type=float, default=2.0, help="metres of row with fruit")
     parser.add_argument("--speed", type=float, default=0.03, help="vehicle speed (m/s)")
+    parser.add_argument("--method", default="take turns", choices=METHODS)
+    parser.add_argument("--vehicle", default="continuous", choices=["continuous", "stop and go"])
     parser.add_argument("--camera", default=None, choices=["front arm", "chase", "overview"])
     parser.add_argument("--speedup", type=float, default=4.0)
     parser.add_argument("--out", default=None)
@@ -42,7 +47,10 @@ def main():
     windows = compute_windows(scene)
     print(f"pick windows: {time.perf_counter() - clock:.1f} s")
     clock = time.perf_counter()
-    result = run_harvest(scene, windows, RunSettings(speed=args.speed, seed=args.seed))
+    settings = RunSettings(
+        speed=args.speed, seed=args.seed, method=args.method, vehicle=args.vehicle
+    )
+    result = run_harvest(scene, windows, settings)
     print(f"harvest: {time.perf_counter() - clock:.1f} s")
     for key, value in result.summary().items():
         print(f"  {key}: {value:.3g}" if isinstance(value, float) else f"  {key}: {value}")

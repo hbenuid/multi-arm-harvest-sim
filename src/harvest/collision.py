@@ -59,6 +59,8 @@ class CollisionChecker:
                off, so pick windows can be computed for one arm alone.
     strict     check the true clearance instead of the planning clearance (which keeps a
                few millimetres more): for the way back from an apple and safety replays.
+    touch      no clearance at all: only actual contact counts. What sets off a real arm's
+               protective stop; used to find where an obstacle-blind plan hits something.
     """
 
     def __init__(
@@ -68,6 +70,7 @@ class CollisionChecker:
         obstacles: bool = True,
         arms: Iterable[int] | None = None,
         strict: bool = False,
+        touch: bool = False,
     ):
         self.scene = scene
         self.model = copy.deepcopy(scene.collision_model or scene.model)
@@ -87,6 +90,8 @@ class CollisionChecker:
         # ones shrink obstacle and vehicle margins to the true clearance (see scene.py).
         self.strict = strict
         self.clearance = scene.layout.clearance if strict else scene.layout.planning_clearance
+        if touch:
+            self.clearance = 0.0
         world = np.concatenate([scene.obstacle_geoms, [scene.ground_geom], scene.vehicle_geoms])
         self.model.geom_margin[world.astype(int)] = self.clearance
         self._is_row = np.zeros(self.model.ngeom, dtype=bool)
@@ -112,6 +117,10 @@ class CollisionChecker:
         """
         if arm not in self.arms:
             raise ValueError(f"arm {arm} is switched off in this checker")
+        if carrying and self.clearance == 0.0:
+            # Its sphere would have to grow past its compiled size, which MuJoCo's bounding
+            # boxes may miss. A carried apple may brush past branches anyway.
+            raise ValueError("a touch checker does not check carried apples")
         g = self.scene.carried_geom[arm]
         self._switch(g, carrying)
         self.carrying[arm] = carrying

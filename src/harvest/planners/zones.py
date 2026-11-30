@@ -39,7 +39,9 @@ from harvest.windows import RowWindows, Window, compute_windows, merge_intervals
 
 FRUIT_HEIGHTS = tuple(np.round(np.linspace(0.9, 2.1, 7), 3))  # across the fruit band
 APPLE_DEPTH = -0.05  # apple centres lie 0-10 cm in front of the wall plane
-METHODS = ("take turns", "fixed zones", "interlock", "wait outside")
+# How the arms share the wall. "obstacle blind" is ours, planned as if there were no
+# branches (sim.py runs it).
+METHODS = ("take turns", "fixed zones", "interlock", "wait outside", "obstacle blind")
 
 
 @dataclass(frozen=True)
@@ -60,6 +62,16 @@ class Reach:
         if not overlaps:
             raise ValueError(f"arms {a} and {b} do not share any stretch of wall")
         return min(o[0] for o in overlaps), max(o[1] for o in overlaps)
+
+    def covered_interval(self) -> tuple[float, float]:
+        """Apple positions (vehicle frame) some arm reaches at every fruit height: the
+        stretch a parked vehicle covers for certain."""
+        lo, hi = -np.inf, np.inf
+        for k in range(len(self.heights)):
+            merged = merge_intervals(r[k] for r in self.ranges.values())
+            a, b = max(merged, key=lambda ab: ab[1] - ab[0])
+            lo, hi = max(lo, a), min(hi, b)
+        return lo, hi
 
     def covered(self) -> float:
         """The shortest stretch of wall all arms together reach at any one fruit height."""

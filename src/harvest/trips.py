@@ -372,11 +372,13 @@ class TransitPlanner:
     arm: int
     limits: MotionLimits = MotionLimits()
     max_iterations: int = 3000
+    blind: bool = False  # never plan around the row, not even in the snapshot fallback
     _checkers: dict = field(default_factory=dict, repr=False)
 
     def checker(
         self, carrying: bool, radius: float | None = None, with_row: bool = False
     ) -> CollisionChecker:
+        with_row = with_row and not self.blind
         key = (carrying, with_row)
         if key not in self._checkers:
             self._checkers[key] = CollisionChecker(self.scene, obstacles=with_row, arms=[self.arm])
