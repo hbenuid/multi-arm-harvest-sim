@@ -373,6 +373,9 @@ class TransitPlanner:
     limits: MotionLimits = MotionLimits()
     max_iterations: int = 3000
     blind: bool = False  # never plan around the row, not even in the snapshot fallback
+    # Planning a detour: configurations must also pass this test (where other arms will
+    # be; coordination.Reservations.keep_clear_of). None: other arms are not considered.
+    keep_clear: Callable[[np.ndarray], bool] | None = field(default=None, repr=False)
     _checkers: dict = field(default_factory=dict, repr=False)
 
     def checker(
@@ -397,9 +400,12 @@ class TransitPlanner:
     ):
         checker = self.checker(carrying, radius, with_row=snapshot_x is not None)
         x = 0.0 if snapshot_x is None else snapshot_x
+        keep_clear = self.keep_clear
 
         def valid(q):
-            return not checker.in_collision(x, {self.arm: q})
+            if checker.in_collision(x, {self.arm: q}):
+                return False
+            return keep_clear is None or keep_clear(q)
 
         raw = rrt_connect(
             q_start, q_goal, valid, JOINT_LOWER, JOINT_UPPER, rng, self.max_iterations

@@ -287,6 +287,16 @@ def idle_limit_y(scene) -> float:
     return -(config.aisle_reach + scene.layout.planning_clearance)
 
 
+def _parking_solutions(checker: CollisionChecker, arm: int):
+    scene = checker.scene
+    limit = idle_limit_y(scene)
+    return [
+        s
+        for s in safe_ik(checker, arm, 0.0, scene.park_pose(arm, 0.0))
+        if wall_side_extent(checker, arm, s.q) <= limit
+    ]
+
+
 def parking_configuration(checker: CollisionChecker, arm: int) -> np.ndarray:
     """Joint angles for parking an idle arm out of the other arms' way.
 
@@ -294,17 +304,20 @@ def parking_configuration(checker: CollisionChecker, arm: int) -> np.ndarray:
     Of the IK solutions that are collision-free in `checker` and keep the whole arm behind
     idle_limit_y (so the row can slide past it), the one with the highest elbow.
     """
-    scene = checker.scene
-    limit = idle_limit_y(scene)
-    solutions = [
-        s
-        for s in safe_ik(checker, arm, 0.0, scene.park_pose(arm, 0.0))
-        if wall_side_extent(checker, arm, s.q) <= limit
-    ]
-    best = _highest_elbow(checker, arm, solutions)
+    best = _highest_elbow(checker, arm, _parking_solutions(checker, arm))
     if best is None:
         raise RuntimeError(f"arm {arm} cannot reach its parking pose safely")
     return best
+
+
+def parking_configurations(checker: CollisionChecker, arm: int) -> dict[int, np.ndarray]:
+    """The parking pose in every IK branch (arm posture) that reaches it safely.
+
+    An arm cannot change some postures (flip its elbow, say) without stretching out
+    towards the row, so an arm that picked in another posture than the preferred parking
+    one parks in its own posture instead.
+    """
+    return {s.branch: s.q for s in _parking_solutions(checker, arm)}
 
 
 # ------------------------------------------------------------------ arm to arm
@@ -400,17 +413,22 @@ class ArmGapChecker:
             out.append(self.scene.carried_geom[arm])
         return out
 
-    def pairs(self, among: Iterable[int] | None = None) -> list[tuple[int, int]]:
+    def pairs(
+        self, among: Iterable[int] | None = None, involving: int | None = None
+    ) -> list[tuple[int, int]]:
         """Every geom pair measured: one geom on each of two different arms (of `among`,
-        default all)."""
+        default all; with `involving`, only pairs that include that arm)."""
         arms = self.arms if among is None else tuple(a for a in self.arms if a in set(among))
         out = []
         for i, a in enumerate(arms):
             for b in arms[i + 1 :]:
-                out += [(ga, gb) for ga in self._geoms(a) for gb in self._geoms(b)]
+                if involving is None or involving in (a, b):
+                    out += [(ga, gb) for ga in self._geoms(a) for gb in self._geoms(b)]
         return out
 
-    def closest(self, arm_q: Mapping[int, np.ndarray] = {}) -> tuple[float, str, str]:
+    def closest(
+        self, arm_q: Mapping[int, np.ndarray] = {}, involving: int | None = None
+    ) -> tuple[float, str, str]:
         """(gap, geom, geom): the smallest gap between two of the given arms (all arms if
         none are given) and the pair it is between.
 
@@ -421,15 +439,96 @@ class ArmGapChecker:
         best, pair = 10.0, (-1, -1)
         # Only the arms whose postures were given: any other arm is wherever an earlier
         # query left it, so measuring it would answer a question nobody asked.
-        for ga, gb in self.pairs(arm_q.keys() if arm_q else None):
+        pairs = self.pairs(arm_q.keys() if arm_q else None, involving)
+        if not pairs:
+            return best, "", ""
+        # A cheap first pass: two parts cannot be closer than their bounding spheres. Pairs
+        # are measured from the smallest such bound up, and the rest skipped once no bound
+        # is below the best gap found: the answer is still exact.
+        p = np.array(pairs)
+        centers, radii = self.data.geom_xpos, self.model.geom_rbound
+        bound = (
+            np.linalg.norm(centers[p[:, 0]] - centers[p[:, 1]], axis=1)
+            - radii[p[:, 0]]
+            - radii[p[:, 1]]
+        )
+        for k in np.argsort(bound):
+            if bound[k] >= best:
+                break
+            ga, gb = int(p[k, 0]), int(p[k, 1])
             gap = mujoco.mj_geomDistance(self.model, self.data, ga, gb, 10.0, self._fromto)
             if gap < best:
                 best, pair = gap, (ga, gb)
         names = tuple(self._names[g] if g >= 0 else "" for g in pair)
         return float(best), names[0], names[1]
 
-    def gap(self, arm_q: Mapping[int, np.ndarray] = {}) -> float:
-        return self.closest(arm_q)[0]
+    def gap(self, arm_q: Mapping[int, np.ndarray] = {}, involving: int | None = None) -> float:
+        return self.closest(arm_q, involving)[0]
+
+    def clear_of(self, arm: int, others, at_least: float):
+        """A test q -> whether `arm` at q is at least `at_least` from each other arm in
+        each of the given postures (`others`: (other arm, q) pairs). The same answer as
+        apart({arm: q, other: q_other}, at_least) for every pair, but much faster when
+        asked often: the other arms' parts are placed once, every bounding-sphere bound
+        against all of them is one array operation, and only parts whose bounds come
+        closer than `at_least` are measured exactly."""
+        m, d = self.model, self.data
+        mine = np.array(self._geoms(arm))
+        r_mine = m.geom_rbound[mine]
+        placed = []  # per other arm: its geoms, and their poses in each posture given
+        by_arm: dict[int, list] = {}
+        for other, q in others:
+            by_arm.setdefault(other, []).append(q)
+        for other, qs in by_arm.items():
+            geoms = np.array(self._geoms(other))
+            pos = np.empty((len(qs), len(geoms), 3))
+            rot = np.empty((len(qs), len(geoms), 9))
+            for k, q in enumerate(qs):
+                self.set_state({other: q})
+                mujoco.mj_kinematics(m, d)
+                pos[k], rot[k] = d.geom_xpos[geoms], d.geom_xmat[geoms]
+            placed.append((geoms, pos, rot, m.geom_rbound[geoms]))
+
+        def clear(q) -> bool:
+            self.set_state({arm: q})
+            mujoco.mj_kinematics(m, d)
+            centers = d.geom_xpos[mine].copy()
+            for geoms, pos, rot, radii in placed:
+                gap = centers[None, :, None, :] - pos[:, None, :, :]
+                bound = np.linalg.norm(gap, axis=-1) - r_mine[None, :, None] - radii[None, None, :]
+                current = -1
+                for k, i, j in np.argwhere(bound < at_least):
+                    if k != current:  # put the other arm in posture k
+                        d.geom_xpos[geoms], d.geom_xmat[geoms] = pos[k], rot[k]
+                        current = k
+                    ga, gb = int(mine[i]), int(geoms[j])
+                    if mujoco.mj_geomDistance(m, d, ga, gb, 10.0, self._fromto) < at_least:
+                        return False
+            return True
+
+        return clear
+
+    def apart(self, arm_q: Mapping[int, np.ndarray], at_least: float) -> bool:
+        """Whether the given arms are at least `at_least` apart: the same answer as
+        gap(arm_q) >= at_least, but it stops at the first pair that is closer, and never
+        measures a pair whose bounding spheres are that far apart."""
+        self.set_state(arm_q)
+        mujoco.mj_kinematics(self.model, self.data)
+        pairs = self.pairs(arm_q.keys())
+        if not pairs:
+            return True
+        p = np.array(pairs)
+        centers, radii = self.data.geom_xpos, self.model.geom_rbound
+        bound = (
+            np.linalg.norm(centers[p[:, 0]] - centers[p[:, 1]], axis=1)
+            - radii[p[:, 0]]
+            - radii[p[:, 1]]
+        )
+        for k in np.flatnonzero(bound < at_least):
+            ga, gb = int(p[k, 0]), int(p[k, 1])
+            if mujoco.mj_geomDistance(self.model, self.data, ga, gb, 10.0, self._fromto) < at_least:
+                return False
+        return True
 
     def in_conflict(self, arm_q: Mapping[int, np.ndarray] = {}) -> bool:
         """True if two arms (or a carried apple) are closer than the clearance."""

@@ -82,11 +82,11 @@ harvest time by 45% on a moving asparagus harvester (Zhang 2025).
 | Trips past moving branches | The arm travels through the open aisle, planned in the vehicle's frame (vehicle, bin and arms only) with RRT-Connect and timed with TOPP-RA. It enters the canopy only along the straight approach line: at the standoff point (10 cm out) the cup eases from the vehicle's speed to a stop in the world (0.3 s), moves straight onto the apple (0.6 s), holds during the pull, moves straight back out 25 cm with the apple (0.8 s; 18 or 10 cm if the arm cannot reach that far), and eases back up to the vehicle's speed. So the retreat retraces poses the approach already checked. A final check replays every timed motion against the moving row (every 0.01 rad of joint motion and 2 mm of travel). If the replays keep failing, the fallback plans around a snapshot of the row where it will be (added 2026-11-27); a straight move too fast for the joints is retried 1.5× or 2× slower; a slowed approach lands later by as much, so it still starts inside the window (fixed in M2b: it used to start before the window opened, where its first pose could collide). When the way back is planned ahead (M2), the last-resort fallbacks (ten times the RRT budget, a smaller singularity margin) are skipped: failing then only means not taking that trip. |
 | Path planner | Our own RRT-Connect with shortcutting (decided 2026-11-27): OMPL's random seed can only be set once per process, so a single plan could not be repeated on its own. Each plan takes its own seeded generator and an iteration budget (3000; 30000 as a last resort on the way back), so the same seed always gives the same path on any computer. |
 | Release | The arm releases over its own drop spot in the same posture (IK branch) it picked in when that posture can reach the bin, so it does not flip its elbow on the way back. The way back aims at the copy of the release joint angles nearest the arm's posture (most UR5e joints turn ±360°, so one posture has two sets of angles; the far one can mean a full turn of the shoulder through the deck). The release takes 0.2 s; the apple is then placed in the bin. |
-| Waiting poses | An idle arm waits over its drop spot. If that is in the other arm's way, it first moves to a parking pose on its outer side: the cup over the deck, 40 cm outward, 35 cm back from the wall and 15 cm up from its base. A middle arm (three arms) has no outer side: it parks straight back and 60 cm up. Waiting has no deadline, so moving an idle arm does not break "first to plan keeps it". Every waiting pose keeps the whole arm out of the row's reach (the aisle reach plus the planning clearance), so the row can slide past an arm that holds still (decided 2026-11-29). |
+| Waiting poses | Every trip ends with a short move from over the bin to the arm's parking spot, unless the arm's next trip is ready in time, in which case it goes straight on (decided 2026-11-30: an arm left waiting over the bin blocked its neighbour's path to the wall, and the neighbour sat idle). The parking move keeps the whole arm out of the branches' reach, so it is safe without a replay. Before that change: an idle arm waited over its drop spot; if that was in the other arm's way, it first moved to a parking pose on its outer side: the cup over the deck, 40 cm outward, 35 cm back from the wall and 15 cm up from its base. A middle arm (three arms) has no outer side: it parks straight back and 60 cm up. Waiting has no deadline, so moving an idle arm does not break "first to plan keeps it". Every waiting pose keeps the whole arm out of the row's reach (the aisle reach plus the planning clearance), so the row can slide past an arm that holds still (decided 2026-11-29). |
 | Scheduler (M1, used by every arm in M2) | Earliest deadline first among apples the arm can start on within 1 s; apples that would need a wait come after, soonest first, so the arm never idles while another apple is ready. For each apple, modes are tried from the soonest landing; a posture the arm cannot release in counts as 2 s later. At most 3 apples are tried per decision. |
 | Arm-to-arm check | Every pair of parts on two different arms (links, tool, carried apple) is measured with MuJoCo's pairwise distance function, so nothing can be skipped by a broadphase and the gap is exact. Timed motions are checked by conservative advancement: from the exact gap and a bound on how fast any point of either arm can move for a given joint motion (from the arm's fixed link offsets), each check steps just as far as the arms could not have closed the spare gap. Between checks the gap can dip below the clearance by at most 2 mm, less than the 3 mm planning buffer, so a plan checked with the planning clearance keeps the true 2 cm all the way. A 4 s motion with both arms in the shared space takes 25–330 checks (2–22 ms). |
 | Shared strip | Where the two arms' reach overlaps: computed from pick windows on a branch-free test row (one apple per fruit height). For the default layout each arm reaches apples from 0.5 m behind to 1.3 m ahead of the vehicle's middle (mirrored for the rear arm), so the strip is 1.02 m wide, centred on the midpoint between the arms. With three arms there is a strip between each pair of neighbours, each a lock of its own; the middle arm shares both. The arm-to-arm check runs in every method, as a safety net for the baselines (decided 2026-11-29). |
-| Two-arm coordination (M2) | **First to plan keeps it:** a trip is committed only if it stays clear of every other arm's commitments, and a commitment is never changed by another arm. An arm may change its own future (an early exit), again only if clear. **On a clash:** for each candidate apple, find the earliest start (in 0.1 s steps) that stays clear of the other arm, then choose by the M1 rule using that later landing time. **Which arm picks what:** the arm that is free next chooses from apples nobody has claimed; an apple's deadline is its last chance on *either* arm, so the front arm goes first for apples the rear arm can't reach. An apple one arm let go stays open to the other. **Planning:** one planner, one plan at a time (one onboard computer); whoever asks first goes first, ties go to the front arm, and each plan keeps the 0.3 s budget (decided 2026-11-29). **How (M2b):** a trip is planned whole (out, approach, reserved pull, way back, release) and ends where the arm can wait. The wait is found by trying the same trip 1, 2, 4, ... delay steps later, then the steps in between, and the trip is planned again from there (at most 4 times). If only the way back clashes, the arm's default release posture is tried first: default postures never clash at the bin. A decision tries at most 3 apples and 10 trip plans; an apple needing no wait is taken at once. An arm whose trips all clash looks again after 2 s, when a new apple or window comes, or as soon as the other arm frees space (leaves early, lets go or parks). An arm whose waiting pose blocks every trip of the other parks, right away if idle, otherwise once its commitments end. One arm and two arms run through the same loop, so their results compare directly; M1's single-arm loop is gone. |
+| Two-arm coordination (M2) | **First to plan keeps it:** a trip is committed only if it stays clear of every other arm's commitments, and a commitment is never changed by another arm. An arm may change its own future (an early exit), again only if clear. **On a clash:** for each candidate apple, find the earliest start (in 0.1 s steps) that stays clear of the other arm, then choose by the M1 rule using that later landing time. **Which arm picks what:** the arm that is free next chooses from apples nobody has claimed; an apple's deadline is its last chance on *either* arm, so the front arm goes first for apples the rear arm can't reach. **Spread out** (decided 2026-11-30): an apple within 30 cm of another arm's current apple ranks as if its deadline came 5 s later, so the arms tend to work different stretches at once. An apple one arm let go stays open to the other. **Planning:** one planner, one plan at a time (one onboard computer); whoever asks first goes first, ties go to the front arm, and each plan keeps the 0.3 s budget (decided 2026-11-29). **How (M2b):** a trip is planned whole (out, approach, reserved pull, way back, release) and ends where the arm can wait. The wait is found by trying the same trip 1, 2, 4, ... delay steps later, then the steps in between, and the trip is planned again from there (at most 4 times). If only the way back clashes, the arm's default release posture is tried first: default postures never clash at the bin. A decision tries at most 3 apples and 10 trip plans; an apple needing no wait is taken at once. An arm whose trips all clash looks again after 2 s, when a new apple or window comes, or as soon as the other arm frees space (leaves early, lets go or parks). An arm whose waiting pose blocks every trip of the other parks, right away if idle, otherwise once its commitments end. One arm and two arms run through the same loop, so their results compare directly; M1's single-arm loop is gone. |
 | Vehicle | Constant speed per run. Continuous driving and stop-and-go are compared. |
 | Sensing | Exact apple positions, seen by a front camera about 1.5 m before the first arm can reach them; the planner replans as new apples appear |
 | Planning time | The arm plans its next trip while doing the current one. Each plan gets a fixed budget of 0.3 s of sim time and a fixed number of tries, so runs repeat exactly. Real planning time is recorded, and runs that go over budget are flagged. In M1 about 10% of plans take longer than 0.3 s in Python (worst about 7 s, when fallbacks run); a real system would need a faster planner. Since M2 a decision plans whole trips (the way back too) and may plan them again after a wait, so overruns are more common: about half of all plans, for one arm or two, on a first sweep of 6 rows (M2b). |
@@ -108,6 +108,127 @@ competing methods, not straw men.
 | **Ours (take turns)** | Obstacle-aware windows plus timing coordination of the arms and the shared bin; either arm may take any apple | — |
 | Path choices (stretch) | Ours, plus 2–3 alternative paths per apple | — |
 | Full rerouting (stretch) | Arms weave around each other | — |
+
+## Keeping every arm busy: what was tried (2026-11-30)
+
+The user saw the middle and rear arms of three sit still while the front arm did most of
+the work. Measured on 3 rows of 2.5 m with 3 arms at 0.02 m/s (209 reachable apples):
+
+| Variant | Picked | Apples/min | Front / middle / rear | Kept? |
+|---|---|---|---|---|
+| Before | 163 | 10.8 | 63 / 47 / 53 | |
+| Park after trips + spread out | **172** | **11.3** | 54 / 57 / 61 | yes |
+| + paths go around parked arms | 164 | 10.9 | 48 / 51 / 65 | no (2.5x slower) |
+| + a planner per arm (parallel) | 149 | 9.9 | 44 / 47 / 58 | no |
+| + each apple to the arm that can start it soonest | 161 | 10.6 | 48 / 46 / 67 | no |
+
+The single planner is not a bottleneck (busy about a quarter of the time; arms wait under
+a second in total for their turn). Most idle time is the row's two ends (the rear arm waits
+about 96 s for the first apples), so experiments must measure long rows or the middle of
+the run. Between its first and last apple the middle arm, which shares space with both
+neighbours, is still idle about a quarter of the time. Options from the literature not yet
+tried: conflict-based search ("try both arms first"), dynamic priority, and arms at two
+heights (Zhu & Vougioukas stack arms vertically).
+
+### Planning the arms together (2026-11-30, second round)
+
+The user asked to try planning all arms together. Planning in the arms' joint space (18
+joints) does not fit: the arms set off at different times and the pulls end at random, so a
+joint plan would be stale at every pull's end. What was tried is the form multi-robot
+planners use in practice, a search over who goes first (priority-based / conflict-based
+search, limited to the next trip): when an arm's trips meet a neighbour's trip that has
+not set off yet, both are planned again with this arm first, and the order with more trips,
+then the earlier landings, is kept (`RunSettings.plan_together`, off by default). Motion
+under way never changes, and the planner is charged one plan's budget per arm it plans.
+
+Same 3 rows, each run with two random draws (pull times, planner randomness), 418 reachable:
+
+| Variant | Picked | Apples/min | Arm idle |
+|---|---|---|---|
+| Ceiling: arms pass through each other (one draw, 209 reachable) | 202 / 209 (97%) | 13.6 | |
+| Park + spread (as before) | 337 | 11.1 | 0.51 |
+| + every posture can park (bug fix) | 328 | 10.9 | 0.48 |
+| + planning together | 340 | 11.2 | 0.48 |
+
+- Arms getting in each other's way cost about 15% of the harvest (the ceiling). A fifth
+  to a third of the clashes are with a trip not yet started (what planning together can
+  change); about half are with a neighbour's motion already under way, which no planner
+  order changes, only where the arms are and which apples they take; the rest are with a
+  neighbour waiting still.
+- Planning together beat the same run without it in 5 of 6 pairs (+2 apples per row on
+  average, spread 2.4): promising but not proven on 6 runs. It changed the order in about a
+  fifth of the times it looked (58 of 274).
+- The parking fix: outer arms that picked in some postures could not reach their parking
+  pose without stretching towards the row, so they waited over the bin. Each arm now parks
+  in its own posture when the preferred one is out of reach (a test checks every posture).
+  No measurable effect on the harvest (−1.5 apples per row, spread 3.8).
+- Noise: the same method on the same row with another random draw differs by up to 5
+  apples, so M3 needs many rows per setting.
+- The parking poses themselves are close to the best available: scored against
+  neighbours' motion from runs on other rows, the outer arms' poses block 2% of the
+  middle arm's motion (no pose does better: what remains is the base and shoulder), the
+  middle arm's 18% of its neighbours' (best found 15%).
+
+### Going around instead of waiting (2026-11-30, third round)
+
+The user wants arms to pass around each other rather than wait. Until now a trip's path
+ignored the other arms and only its timing avoided them (a wait). Measured on 4 rows, 75%
+of the clashes happen while the arm travels to or from an apple (where a path can bend);
+5% at the apple. After a look at the literature (prioritized planning in configuration-time
+space, van den Berg & Overmars 2005; SI-RRT, Kerimov et al. ICAPS 2025; coupled planners
+such as dRRT* / Fast-dRRT*), the user chose detours around the neighbours' committed motion,
+keeping "first to plan keeps it" and the 0.3 s plan budget (decided 2026-11-30).
+
+How it works (`RunSettings.detour_tries`, `take_turns.Detours`): when a trip meets another
+arm while travelling, its travel is planned again (RRT-Connect, the same timing) keeping a
+margin clear of where that arm is from 0.5 s before to 0.5 s after the meeting; up to 2
+tries, each adding the next meeting. If no detour clears it, the trip waits as before. The
+timed arm-to-arm check of the finished plan is unchanged and still decides safety.
+
+Same 3 rows and two random draws as above (418 reachable):
+
+| Variant | Picked | Apples/min | Arm idle | Plan time p90 (real) |
+|---|---|---|---|---|
+| Park + spread + parking fix | 328 | 10.9 | 0.48 | 5-8 s |
+| + detours | 329 | 10.9 | 0.46 | 8-13 s (worst 258 s) |
+
+- 14 to 22 trips per row went around a neighbour, and the arms were idle a little less,
+  but no more apples were picked (paired differences 0, -9, 6, 0, 0, 4).
+- A detour makes the travel longer, so the arm is busy instead of idle for about the same
+  time; and the clashes that cost the most are with a neighbour at or near the same apple
+  stretch, or at the bin, where no path goes around.
+- Planning is slower (keeping clear is checked at every point of the search). The check is
+  vectorised (`ArmGapChecker.clear_of`, 8x faster than asking pair by pair).
+- Off by default (no gain, more planning). What is left of the gap to the ceiling is mostly
+  about where the arms are and which apples they take at once: arm spacing and heights (in
+  the M3 sweep) or assigning apples so neighbours work apart.
+
+### Choosing apples so neighbours work apart (2026-11-30, fourth round)
+
+Instead of resolving clashes, avoid them: rules for which apple an arm takes next, given
+the apples its neighbours are on (`RunSettings.spread_rule`, `spread_radius`,
+`spread_penalty`, `spread_height`). The hard rules let an apple through when its last chance
+is under 10 s away, so no apple is lost to the rule itself. Same 3 rows x 2 draws:
+
+| Rule | Picked (of 418) | Apples/min | Paired vs today (per row) |
+|---|---|---|---|
+| Today: nudge (within 30 cm: 5 s later) | 328 | 10.9 | |
+| No spreading at all | 331 | 10.9 | +0.5 (spread 1.5) |
+| Bigger nudge (45 cm, 15 s) | 344 | 11.4 | +2.7 (spread 4.4) |
+| Keep out (never within 40 cm) | 289 | 9.7 | -6.5 (spread 7.4) |
+| No crossing (never reach across a neighbour's reach) | 322 | 10.6 | -1.0 (spread 3.7) |
+| Height split (bigger nudge, only within 30 cm in height) | 350 | 11.6 | +3.7 (spread 1.2; 6 of 6) |
+
+The height split was chosen as the best of five on these rows, so it was checked on three
+fresh rows (seeds 4-6, two draws each, 422 reachable): 312 against 307 for today's rule
+(+0.8 per row, spread 2.9; better in 3, worse in 2). Most of its first lead was luck of the
+rows; a small gain may be real.
+
+- Today's nudge does nothing measurable by itself (the earlier gain was parking).
+- Hard rules lose: an arm that may not take the apples near its neighbour mostly sits idle.
+- Soft rules that look at height as well as distance along the row do best; the arms can
+  share a stretch of wall if one works high and the other low.
+- Defaults are unchanged; switching to the height split is the user's call.
 
 ## Metrics
 
@@ -149,7 +270,10 @@ protective stop takes a fraction of a second to brake); pull time drawn at rando
 simulated; the cup holds still on the apple during the pull (no stem
 stretch); a released apple is placed straight in the bin; the vehicle body is
 not checked against the row (the deck stays farther from the wall than any
-branch reaches, which a test checks). None of these is a shortcut that would
+branch reaches, which a test checks); pick windows are computed for the whole row
+before the run and their computing time is not charged to the clock (the scheduler
+only uses an apple's windows once the camera has seen it; a real robot would compute
+them as apples come into view). None of these is a shortcut that would
 stop the planner from running on a real robot.
 
 ## Milestones

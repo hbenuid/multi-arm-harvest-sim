@@ -292,6 +292,7 @@ class Reservations:
         self._checkers = {
             strict: ArmGapChecker(scene, strict=strict, arms=arms) for strict in (False, True)
         }
+        self._steer = ArmGapChecker(scene, arms=arms)  # for keep_clear_of only
         self.max_dip = max_dip
 
     def __getitem__(self, arm: int) -> Timeline:
@@ -314,6 +315,30 @@ class Reservations:
         """Where a plan appended to the arm's commitments would first clash, or None."""
         current = self.timelines[arm]
         return self.clash(current.extended(segments), current.end, strict)
+
+    def keep_clear_of(
+        self,
+        arm: int,
+        windows: Iterable[tuple[int, float, float]],
+        margin: float = 0.02,
+        step: float = 0.1,
+    ):
+        """A test for planning a detour: q -> whether the arm at q stays `margin` beyond
+        the planning clearance from where each other arm is during its time window
+        (other, t0, t1), sampled every `step` seconds.
+
+        It only steers a path away from where a neighbour will be around the time the
+        arm passes; it is not a safety check (the timed check of the finished plan is).
+        """
+        samples = []
+        for other, t0, t1 in windows:
+            timeline = self.timelines[other]
+            for t in np.append(np.arange(t0, t1, step), t1):
+                samples.append((other, timeline.q(t)))
+        checker = self._steer
+        for a in checker.arms:
+            checker.set_carrying(a, None)
+        return checker.clear_of(arm, samples, checker.clearance + margin)
 
     def commit(self, arm: int, segments: Iterable[Segment], strict: bool = False) -> None:
         """Append a plan to the arm's commitments.
