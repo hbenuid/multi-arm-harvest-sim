@@ -267,6 +267,45 @@ same on the fresh rows (+3.8). The first coordination change this session to hel
 Planning together also got a safety fix: an arm whose trip was taken back must get a new
 one, since standing where its trip was cut off had not been checked against the others.
 
+### Joint schedule, iterating (2026-11-30, sixth round; INTERRUPTED, see "Where we left off")
+
+Paired against the joint schedule (JS) on rows 1-6 x two draws (results/together/js_variants.*):
+
+| Variant | Runs | Per row vs JS | Per row vs take turns |
+|---|---|---|---|
+| JS + height split (45 cm, 15 s, within 30 cm height) | 12 | +1.3 | +4.8 |
+| JS + 5 apples per arm (max_apples 5, max_trip_plans 15) | 12 | +2.7 | +6.2 |
+| JS without the spread nudge | 12 | -0.4 | +3.1 |
+| **JS + height split + 5 apples** | 11 of 12 | **+4.2 (all 11 better)** | **+7.7** |
+
+- Fairness check (results/together/turns_tuned.*): take turns with the same height split and
+  5 apples gains +2.7 per row; JS + height split + 5 apples still beats it by +4.9 per row
+  (11 of 11 better). The gain is the joint schedule's, not only the extra options.
+- Fresh rows 7-9 (never used for tuning; results/together/fresh_confirm.*, 18 of 24 runs):
+  take turns 59/59/52/59/52/56, JS 64/62/56/59/54/56; JS + height split + 5 apples (4 runs)
+  65/61/61/61 against take turns 59/59/52/56: +6 per row.
+- Clash cost counter (`trips lost to clashes in joint decisions`): in about half the joint
+  decisions a clash between two arms' new trips costs a trip.
+
+### Joint motion (option 3) tried and dropped (2026-11-30)
+
+A combined RRT over two arms' 12 joints for the pairs whose new trips meet, timed together.
+It never produced a usable pair: in 10 of 14 attempts the two apples were within 10 cm of
+each other along the row, and in half the attempts that reached the search, the two arms
+could not even both stand at their apples at once. The clashes the joint schedule meets are
+at the apples, where one arm has to come later; that is a timing question the schedule
+already handles. The code was removed (the finding stays here); the clash counter stays.
+
+### Where we left off (2026-11-30, end of session)
+
+1. Finish the fresh-row confirmation: rows 7-9 x two draws for "JS + 5 apples" and
+   "JS + height split + 5 apples" (scripts in results/together/scripts/fresh_confirm.py; 6
+   runs missing) and the fairness check for rows 7-9 (turns_tuned.py; 3 runs missing).
+2. If it holds, make JS + height split + 5 apples the joint schedule's settings (a preset or
+   method defaults), keep take turns with today's defaults, and record it in this plan.
+3. Then the user's open choices: merge PR #15 and PR #16 (stacked), and start M3 (question
+   round on the compute budget first). Arm spacing / heights stay in the M3 sweep.
+
 ## Metrics
 
 - **Headline:** apples picked per minute against vehicle speed, for every method;

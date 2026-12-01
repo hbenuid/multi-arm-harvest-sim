@@ -954,6 +954,12 @@ class _Harvest:
             return self.res.pair_clear(x.timeline, y.timeline, start)
 
         chosen = best_combination(options, clear)
+        # What clashes between the arms cost here: the most trips if arms could not meet.
+        free = best_combination(options, lambda x, y: True)
+        lost = sum(o.trip for o in free.values()) - sum(o.trip for o in chosen.values())
+        if lost > 0:
+            self.counts["joint decisions where a clash cost a trip"] += 1
+            self.counts["trips lost to clashes in joint decisions"] += lost
         end = self._job(arm, "joint", start, wall, plans=len(joining))
         self.counts["joint decisions"] += 1
 
