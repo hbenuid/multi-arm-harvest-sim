@@ -305,16 +305,23 @@ def test_arms_park_when_idle_and_skip_parking_when_the_next_trip_is_ready(harves
 
 
 def test_spreading_out_ranks_apples_near_another_arms_apple_later(harvest):
-    h = _Harvest(harvest.scene, harvest.windows, SETTINGS, (0, 1))
+    # Distance along the row only (heights: see the height-split test below); this short
+    # row's apples span 44 cm, so a 30 cm radius.
+    settings = RunSettings(
+        speed=0.03, seed=4, spread_radius=0.3, spread_penalty=5.0, spread_height=None
+    )
+    h = _Harvest(harvest.scene, harvest.windows, settings, (0, 1))
     h.drive_continuously()
     apples = harvest.scene.row.apples
-    near, far = 0, int(np.argmax(np.abs(apples[:, 0] - apples[0, 0])))
+    # The two ends of the row: farther apart along it than the spread radius.
+    near, far = int(np.argmin(apples[:, 0])), int(np.argmax(apples[:, 0]))
+    assert apples[far, 0] - apples[near, 0] > settings.spread_radius
     from harvest.sim import PickRecord
 
     h.claims[near] = [PickRecord(1, near, 0, 0, 10.0, 20.0, 1.0, "picked", 22.0)]
     ranking = {near: 1.0, far: 1.0}
     spread = h.spread_out(0, ranking, t=5.0)
-    assert spread[near] == pytest.approx(1.0 + SETTINGS.spread_penalty * SETTINGS.speed)
+    assert spread[near] == pytest.approx(1.0 + settings.spread_penalty * settings.speed)
     assert spread[far] == 1.0
     assert h.spread_out(0, ranking, t=25.0) == ranking  # that pull is over by then
     assert h.spread_out(1, ranking, t=5.0) == ranking  # its own apple is not a reason

@@ -28,6 +28,7 @@ def run():
 
     def watched(arm, chosen, decision, committed, start):
         before = {a: h.res[a] for a in h.arms}
+        before[arm] = committed  # its own first decision may have dropped its parking move
         picks = list(h.picks)
         changed = plan_together(arm, chosen, decision, committed, start)
         if changed:

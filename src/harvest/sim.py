@@ -52,6 +52,7 @@ from harvest.collision import (
 )
 from harvest.coordination import Reservations, Timeline, closest_approach
 from harvest.kinematics import nearest_copy
+from harvest.planners.joint import Option, best_combination
 from harvest.planners.soonest_closing import Travel, first_seen, rank_candidates
 from harvest.planners.take_turns import (
     ArmKit,
@@ -97,10 +98,11 @@ class RunSettings:
     lead: float = 0.3  # the run starts this far before the first window opens (m)
     # The arm lets go this far (plus its slowest retreat) before a window closes (m).
     window_margin: float = 0.02
-    max_apples: int = 3  # apples tried per decision
+    # Tuned 2026-12-01 (was 3 and 10), the same for every method; see docs/plan.md.
+    max_apples: int = 5  # apples tried per decision
     delay_step: float = 0.1  # waits for another arm come in steps of this (s)
     max_replans: int = 4  # a trip is planned again at most this often after a wait
-    max_trip_plans: int = 10  # trips planned per decision, at most (a fixed number of tries)
+    max_trip_plans: int = 15  # trips planned per decision, at most (a fixed number of tries)
     retry_after: float = 0.5  # an arm with nothing to do looks again this much later (s)
     # An arm whose trips all clash with other arms looks again when another arm's
     # commitments change, when a new apple or window comes, or after this long (s).
@@ -108,9 +110,11 @@ class RunSettings:
     early_exit_gain: float = 0.1  # leave early only if it saves at least this much (s)
     # Spread out: an apple within spread_radius (along the row) of another arm's current
     # apple ranks as if its deadline came spread_penalty seconds later, so the arms tend to
-    # work different stretches at once instead of queuing (decided 2026-11-30).
-    spread_radius: float = 0.3  # m
-    spread_penalty: float = 5.0  # s (0: off)
+    # work different stretches at once instead of queuing (decided 2026-11-30). Together
+    # with spread_height this is the "height split" (tuned 2026-12-01, was 0.3 m, 5 s and
+    # any height; the same for every method).
+    spread_radius: float = 0.45  # m
+    spread_penalty: float = 15.0  # s (0: off)
     # Stronger ways to keep neighbours apart (experiment, 2026-11-30):
     # "nudge" (the above), "keep out" (an apple within spread_radius of another arm's
     # current apple is not tried at all), or "no crossing" (nor an apple the arm would
@@ -120,7 +124,7 @@ class RunSettings:
     spread_rule: str = "nudge"
     spread_urgent: float = 10.0  # s
     # Nudge only apples also within this height of the other arm's apple (None: any).
-    spread_height: float | None = None  # m
+    spread_height: float | None = 0.3  # m
     # Every way back ends at the parking spot, unless the next trip is ready in time.
     park_after_trips: bool = True
     # Plan together (experiment, 2026-11-30): when an arm's trip has to wait for the other
@@ -131,7 +135,8 @@ class RunSettings:
     # meets another arm while travelling plans its travel again around it, up to this many
     # times, before it waits (planners/take_turns.py, Detours). 0: always wait.
     detour_tries: int = 0
-    # How the arms share the wall: "take turns" (ours), or a baseline: "fixed zones",
+    # How the arms share the wall: "take turns" (ours), "joint schedule" (ours: the next
+    # trips of all free arms chosen together, planners/joint.py), or a baseline: "fixed zones",
     # "interlock", "wait outside" (planners/zones.py), "obstacle blind" (ours, planned as
     # if there were no branches; an arm that touches one stops and backs out).
     method: str = "take turns"
@@ -160,7 +165,11 @@ class PickRecord:
     t_depart: float = 0.0  # when the arm set off on this trip
     t_leave: float | None = None  # when the arm started backing off
     t_release: float | None = None  # when the apple was dropped over the bin
-    t_hit: float | None = None  # obstacle blind: when the arm touched a branch
+    # Obstacle blind: when the arm stopped (hit, dropped or stopped), and why: "touch" (it
+    # touched a branch) or "other arm" (stopped for the other arm, after that arm's touch).
+    # A "dropped" apple can be either.
+    t_hit: float | None = None
+    stop_cause: str | None = None
 
 
 @dataclass
@@ -629,6 +638,9 @@ class _Harvest:
         timeline = self.res[arm]
         if not self.parked and self.vx(max(timeline.end, start)) >= self.x_end[arm]:
             return  # past the last window this arm has: done
+        if settings.method == "joint schedule" and not self.parked and len(self.arms) > 1:
+            if self._joint_decision(arm, start):
+                return
         wall = time.perf_counter()
         decided = start + settings.plan_budget  # the plan is ready (and the world seen) then
         committed = timeline
@@ -638,37 +650,43 @@ class _Harvest:
             if self._plan_together(arm, chosen, decision, committed, end):
                 return
         if chosen is None:
-            self.res.timelines[arm] = committed  # it parks, as committed
-            self.counts["decisions without a trip"] += 1
-            if decision.blocked_by and self.park_idle(decision.blocked_by, end):
-                self.request(end, arm, "trip")
-                return
-            # New chances: a window opening, or an apple coming into the camera's view.
-            upcoming = [
-                t
-                for w in self.own[arm]
-                if w.apple not in out
-                for t in (self.t_at(w.start), self.t_at(self.seen_at[w.apple]))
-                if t > end + 1e-6
-            ]
-            if decision.locked:
-                self.counts["decisions locked out of the strip"] += 1
-            if self.parked:  # nothing changes at a stop but what the other arms do
-                busy = [self.res[o].end for o in self.arms if o != arm and self.res[o].end > end]
-                if (decision.clashed or decision.locked) and busy:
-                    self.waiting.add(arm)
-                    self.request(min(busy + [end + settings.clash_retry_after]), arm, "trip")
-                return  # otherwise done at this stop
-            if decision.clashed or decision.locked:
-                self.waiting.add(arm)
-                self.request(min([end + settings.clash_retry_after] + upcoming), arm, "trip")
-            else:
-                self.request(min([end + settings.retry_after] + upcoming), arm, "trip")
+            self._no_trip(arm, decision, out, committed, end)
             return
         if self.res[arm] is not committed:
             self.counts["parking moves skipped"] += 1
         self._count_waits(chosen)
         self.commit(arm, chosen)
+
+    def _no_trip(self, arm: int, decision: Decision, out: set[int], committed, end: float):
+        """The arm's decision brought no trip: it keeps what it had committed (ending
+        parked) and looks again when something changes."""
+        settings = self.settings
+        self.res.timelines[arm] = committed  # it parks, as committed
+        self.counts["decisions without a trip"] += 1
+        if decision.blocked_by and self.park_idle(decision.blocked_by, end):
+            self.request(end, arm, "trip")
+            return
+        # New chances: a window opening, or an apple coming into the camera's view.
+        upcoming = [
+            t
+            for w in self.own[arm]
+            if w.apple not in out
+            for t in (self.t_at(w.start), self.t_at(self.seen_at[w.apple]))
+            if t > end + 1e-6
+        ]
+        if decision.locked:
+            self.counts["decisions locked out of the strip"] += 1
+        if self.parked:  # nothing changes at a stop but what the other arms do
+            busy = [self.res[o].end for o in self.arms if o != arm and self.res[o].end > end]
+            if (decision.clashed or decision.locked) and busy:
+                self.waiting.add(arm)
+                self.request(min(busy + [end + settings.clash_retry_after]), arm, "trip")
+            return  # otherwise done at this stop
+        if decision.clashed or decision.locked:
+            self.waiting.add(arm)
+            self.request(min([end + settings.clash_retry_after] + upcoming), arm, "trip")
+        else:
+            self.request(min([end + settings.retry_after] + upcoming), arm, "trip")
 
     def _count_waits(self, plan) -> None:
         if plan.delay > 0:
@@ -687,6 +705,14 @@ class _Harvest:
         straight on: its commitments are left without the move (the caller puts it back if
         no trip comes of it).
         """
+        options, decision, out, t_ready = self._plan_options(arm, decided)
+        ready_by = self.vx(t_ready) + self.travel.reach + self.travel.slack
+        return choose(options, ready_by, self.vx), decision, out
+
+    def _plan_options(self, arm: int, decided: float, stop_early: bool = True):
+        """The trips the arm could take (each with its ranking deadline), planned around
+        every other arm's commitments; see _decide. With stop_early, planning stops at the
+        best apple if it needs no wait."""
         settings = self.settings
         timeline = self.res[arm]
         last = timeline.segments[-1] if timeline.segments else None
@@ -739,11 +765,10 @@ class _Harvest:
             if plan is None:
                 continue
             options.append((plan, last_chance.get(apple, modes[0].deadline_x)))
-            if plan.delay == 0.0 and len(options) == 1:
+            if stop_early and plan.delay == 0.0 and len(options) == 1:
                 break  # the best apple needs no wait: nothing beats it
         self.counts["trips planned"] += decision.tried
-        ready_by = self.vx(t_ready) + self.travel.reach + self.travel.slack
-        return choose(options, ready_by, self.vx), decision, out
+        return options, decision, out, t_ready
 
     def _plan_together(
         self, arm: int, chosen, decision: Decision, committed: Timeline, start: float
@@ -821,7 +846,10 @@ class _Harvest:
             return (-len(option), sum(t for t, _ in option))
 
         self._job(arm, "together", start, wall, plans=len(order))
-        if plans[arm] is None or score(option_2) >= score(option_1):
+        # Every arm whose trip was taken back must get a new one: an arm left standing
+        # where its trip was cut off was never checked against the others.
+        lost = any(plans[o] is None for _, o, _ in flex)
+        if plans[arm] is None or lost or score(option_2) >= score(option_1):
             self.res.timelines.clear()
             self.res.timelines.update(before)  # the order they were planned in stands
             for _, _, p in flex:
@@ -856,6 +884,137 @@ class _Harvest:
                 self.request(decided + settings.retry_after, a, "trip")
         for _, o, _ in flex:
             self.freed(o, decided)
+        return True
+
+    def _joint_decision(self, arm: int, start: float) -> bool:
+        """Joint schedule (planners/joint.py): choose the next trip of every arm that has
+        not set off yet, together. Returns False if no other arm can join (then the arm
+        decides alone, as taking turns).
+
+        Each arm's options are planned on their own, around the arms that are under way
+        only: a trip to each of its best apples, the trip it already has (if not started),
+        or nothing new. One option per arm is chosen (joint.best_combination); pairs are
+        checked with the timed arm-to-arm check. An arm left without a trip then decides
+        alone around everything committed (it may wait). The planner is charged one plan's
+        budget per arm.
+        """
+        settings = self.settings
+        budget = settings.plan_budget
+        latest = start + len(self.arms) * budget
+        joining = {arm: None}  # arm -> its trip not started yet (None: free)
+        for o in self.arms:
+            if o == arm or self.vx(max(self.res[o].end, start)) >= self.x_end[o]:
+                continue
+            if o not in self.pulling:
+                joining[o] = None  # free: deciding (or about to) anyway
+                continue
+            mine = [p for p in self.picks if p.arm == o]
+            p = mine[-1] if mine else None
+            if p is not None and p.t_depart > latest + 1e-9 and id(p) in self.planned_from:
+                joining[o] = p  # planned, not started: may be planned again
+        if len(joining) == 1:
+            return False
+        wall = time.perf_counter()
+        decided = start + len(joining) * budget
+        before = dict(self.res.timelines)
+
+        # Take back the trips not started, keeping what comes before them.
+        cut_at = {}
+        for o, p in joining.items():
+            if p is not None:
+                cut_at[o] = max(self.planned_from[id(p)], decided)
+                self.res.timelines[o] = self.res[o].until(cut_at[o])
+                self.claims[p.apple].remove(p)
+        withdrawn = dict(self.res.timelines)
+        rest = {a: t for a, t in withdrawn.items() if a not in joining}
+
+        options: dict[int, list[Option]] = {}
+        base, failed = {}, {}
+        for a in joining:
+            self.res.timelines.clear()
+            self.res.timelines.update(rest)
+            self.res.timelines[a] = withdrawn[a]
+            plans, decision, out, _ = self._plan_options(a, decided, stop_early=False)
+            base[a] = self.res[a]  # what its trips were planned from
+            failed[a] = (decision, out)
+            opts = [
+                Option(a, base[a].extended(p.segments), p.apple, p.t_contact, plan=p)
+                for p, _ in plans
+            ]
+            p = joining[a]
+            if p is not None:  # the trip it has, as it was
+                opts.append(Option(a, before[a], p.apple, p.t_contact, keep=True))
+                # Nothing new: standing where its trip was cut off, if that is clear.
+                if self.res.clash(withdrawn[a], cut_at[a]) is None:
+                    opts.append(Option(a, withdrawn[a]))
+            else:
+                opts.append(Option(a, withdrawn[a]))
+            options[a] = opts
+        self.res.timelines.clear()
+        self.res.timelines.update(withdrawn)
+
+        def clear(x: Option, y: Option) -> bool:
+            # Commitments that stay as they are were checked when they were made (an early
+            # way back only against the true clearance, so not again here).
+            if x.timeline is before[x.arm] and y.timeline is before[y.arm]:
+                return True
+            return self.res.pair_clear(x.timeline, y.timeline, start)
+
+        chosen = best_combination(options, clear)
+        # What clashes between the arms cost here: the most trips if arms could not meet.
+        free = best_combination(options, lambda x, y: True)
+        lost = sum(o.trip for o in free.values()) - sum(o.trip for o in chosen.values())
+        if lost > 0:
+            self.counts["joint decisions where a clash cost a trip"] += 1
+            self.counts["trips lost to clashes in joint decisions"] += lost
+        end = self._job(arm, "joint", start, wall, plans=len(joining))
+        self.counts["joint decisions"] += 1
+
+        # Commit the choice. Every arm's chosen future goes in place first, so that each
+        # new trip is checked (again, on commit) against what the others will really do.
+        for a, opt in chosen.items():
+            p = joining[a]
+            self.res.timelines[a] = opt.timeline
+            if opt.keep:
+                self.claims[p.apple].append(p)
+            elif p is not None:
+                p.outcome = "cancelled"
+                self.picks.remove(p)
+                self.pulling.discard(a)
+                self.counts["trips planned again jointly"] += 1
+        for a, opt in sorted(chosen.items()):
+            if opt.plan is not None:
+                if base[a] is not withdrawn[a]:
+                    self.counts["parking moves skipped"] += 1
+                self.res.timelines[a] = base[a]
+                self._count_waits(opt.plan)
+                self.commit(a, opt.plan)
+        busy = sum(o.trip for o in chosen.values())
+        self.counts[f"joint decisions with {busy} arms going"] += 1
+        # Arms left without a trip decide alone, around everything committed now.
+        for a, opt in sorted(chosen.items()):
+            if opt.trip:
+                continue
+            plan, decision, out = self._decide(a, decided)
+            if plan is not None:
+                if self.res[a] is not withdrawn[a]:
+                    self.counts["parking moves skipped"] += 1
+                self._count_waits(plan)
+                self.commit(a, plan)
+                continue
+            self.res.timelines[a] = withdrawn[a]
+            if joining[a] is not None:  # its trip was taken back: park if it can
+                timeline = self.res[a]
+                move = park_move(self.kits[a], timeline.final_q, timeline.end, settings.trip)
+                if move is not None and self.res.clash_of(a, [move]) is None:
+                    self.res.commit(a, [move])
+            if a == arm:
+                self._no_trip(a, decision, out, withdrawn[a], end)
+            else:
+                self.request(end + settings.retry_after, a, "trip")
+        for a, p in joining.items():
+            if p is not None and not chosen[a].keep:
+                self.freed(a, end)
         return True
 
     def commit(self, arm: int, plan) -> None:
@@ -1020,6 +1179,7 @@ class _Harvest:
         carrying = record.outcome == "picked" and t_stop >= record.t_detach
         record.outcome = "dropped" if carrying else why
         record.t_hit, record.t_leave, record.t_release = t_stop, t_stop, None
+        record.stop_cause = {"hit": "touch", "stopped": "other arm"}[why]
         self.pulling.discard(arm)
         for token in [k for k, t in self.pending_hits[arm].items() if t >= t_stop - 1e-12]:
             del self.pending_hits[arm][token]  # any hit found further along is void now
