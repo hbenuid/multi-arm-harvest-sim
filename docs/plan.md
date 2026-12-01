@@ -455,6 +455,12 @@ Measured: on a 10 m row (main row 100, 5 cm/s) this round alone made runs 1.87x 
 apples; five short fixed runs gave the same apples picked and the same finishing times as
 the original code, 2.0-2.8x faster with both rounds.
 
+**Workers single-threaded (2026-12-01):** with 22 runs at once each worker had 47 threads
+(numpy's and scipy's OpenBLAS each start a pool of 23) and the load average reached 91 on 24
+hardware threads; the helpers spun and took about a third of each worker's CPU (found by the
+second session 30 min into the sweep). OPENBLAS/OMP/MKL_NUM_THREADS=1 for the workers: one
+thread each at ~99% CPU, load 22.
+
 Long experiments run from a frozen copy of the last commit (`run_experiment.py
 --snapshot`, a git worktree in .cache/sweeps/), and every run checks that the code it
 loaded is the code the experiment started with, so editing during a sweep cannot mix
