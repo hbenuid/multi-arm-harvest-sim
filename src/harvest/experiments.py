@@ -394,7 +394,8 @@ def pilot() -> list[Job]:
 # Rows never used for tuning or the pilot (tuning: 1-9; pilot: 200-203).
 MAIN_ROWS = range(100, 110)
 SIDE_ROWS = range(100, 105)
-SPEEDS = (0.0125, 0.015, 0.02, 0.03, 0.05)  # m/s, chosen from the pilot
+# m/s, chosen from the pilot; 5 cm/s was cut 2026-12-01 (the user: a shorter sweep)
+SPEEDS = (0.0125, 0.015, 0.02, 0.03)
 SIDE_SPEEDS = (0.015, 0.03)
 ROW_LENGTH = 10.0
 MIDDLE = (1.0, 1.0)  # m left out at the start and the end of the row (the pilot)
@@ -412,17 +413,18 @@ def main() -> list[Job]:
 
 
 def stop_and_go() -> list[Job]:
-    """Every method stopping and going, with stops tiling the reach and with half steps."""
+    """Every method stopping and going, with stops tiling the reach (half steps were cut
+    2026-12-01, with the side sweeps; `stop_step` still allows them)."""
     return [
-        Job(method, row, None, "stop and go", row_length=ROW_LENGTH, stop_step=step)
+        Job(method, row, None, "stop and go", row_length=ROW_LENGTH)
         for method in METHODS
-        for step in (1.0, 0.5)
         for row in MAIN_ROWS
     ]
 
 
 def side() -> list[Job]:
-    """One change at a time from the main setting, for the methods with a role in it."""
+    """One change at a time from the main setting, for the methods with a role in it.
+    Cut from the paper's sweep 2026-12-01 (8 pages leave no room); kept to run if needed."""
     changes = (
         dict(n_arms=2),
         dict(branches="sparse"),

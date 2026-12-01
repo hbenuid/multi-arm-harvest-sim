@@ -375,9 +375,9 @@ Decided 2026-12-01 (question round on the compute budget):
 | Row ends | Measure the middle of the row only (see Metrics). After the pilot (2026-12-01): **10 rows of 10 m**, measured from 1 m to 9 m. |
 | 95% speed | Read off each row's speed curve; no bisection. |
 | Shape | **Main** comparison plus **side sweeps** that change one thing at a time. |
-| Main | All 6 methods (take turns, joint schedule, fixed zones, interlock, wait outside, obstacle blind); 3 arms, typical branches, 0.8 m spacing; speeds **1.25, 1.5, 2, 3 and 5 cm/s**; 10 rows of 10 m (300 runs; was 20 rows, changed after the pilot). |
-| Stop-and-go | Every method, on the main setting's 10 rows, with two step sizes: stops tiling the reach (2.99 m for 3 arms, as decided 2026-11-29) and **half steps** (each apple seen from two stops; Liu 2026 steps 0.8 m), added after the pilot (120 runs). Tests contribution 2 directly: do rules found on parked robots (interlock, wait outside; Lu 2026) rank the same when the vehicle keeps moving? |
-| Side sweeps | One change at a time: 2 arms; sparse and dense branches; arm spacing 0.6 m and 1.0 m. Methods by role: joint schedule and take turns (ours), fixed zones (contribution 2: how moving harvesters keep arms apart), obstacle blind (contribution 1: its overestimate should grow with branch density). 2 speeds, 5 rows of 10 m (about 200 runs). If the arms cannot park clear of each other at 0.6 m, the user is told first. |
+| Main | All 6 methods (take turns, joint schedule, fixed zones, interlock, wait outside, obstacle blind); 3 arms, typical branches, 0.8 m spacing; speeds **1.25, 1.5, 2 and 3 cm/s** (5 cm/s cut 2026-12-01 evening); 10 rows of 10 m (240 runs; was 20 rows, changed after the pilot). |
+| Stop-and-go | Every method, on the main setting's 10 rows, with stops tiling the reach (2.99 m for 3 arms, as decided 2026-11-29): 60 runs. A half-step variant (each apple seen from two stops) was added after the pilot and cut again 2026-12-01 evening. Tests contribution 2 directly: do rules found on parked robots (interlock, wait outside; Lu 2026) rank the same when the vehicle keeps moving? |
+| Side sweeps | **Cut 2026-12-01 evening** (8 pages leave no room; `experiments.side()` stays, unrun). Were: one change at a time: 2 arms; sparse and dense branches; arm spacing 0.6 m and 1.0 m. Methods by role: joint schedule and take turns (ours), fixed zones (contribution 2: how moving harvesters keep arms apart), obstacle blind (contribution 1: its overestimate should grow with branch density). 2 speeds, 5 rows of 10 m (about 200 runs). If the arms cannot park clear of each other at 0.6 m, the user is told first. |
 | Planner speed | **Sped up first** (decided after the pilot, 2026-12-01: the pilot showed runs in the middle of a long row are 2-3x slower than the short-row batches the first estimate came from, so one set is about 2 days of the machine, not 1). Easy wins only, aiming at ~1.3x; the tests and a paired check that results hold come before the sweep. (The first answer, from the wrong estimate, was no speed-up.) A profile of one run spreads the time over collision checks (~1/3), shortening paths, following the apple with IK, timing with TOPP-RA and arm-to-arm checks, so no single fix gains much. The i7-13700K's 24 threads (8 fast cores with two threads each, 8 slower cores) give about 15 cores' worth with 22 runs at once. |
 | PRs | M3a: the obstacle-blind fix, metrics over the middle, the parallel runner (seeded, resumable, each row's pick windows cached), a pilot on long rows choosing the stretch, row length and 5 speeds (shown to the user before the sweep). M3b: the main sweep and stop-and-go, first plots in paper/figures/. Side sweeps in M4. |
 | Obstacle-blind fix | Before the sweep: when an arm touches a branch, every other arm's trip that is planned but not started is called off and planned again (its apple is open again), as a real cell would. |
@@ -508,10 +508,18 @@ rerun happens only for a bug, starting by Dec 6 at the latest (it takes ~13 h).
 | M6 | Dec 9 | **Buffer**: final read, README, one command regenerates every figure | Ready to submit |
 | -- | Dec 10 | **Submit** | |
 
+**Shorter sweep (2026-12-01 evening, the user, after seeing the course's example papers,
+which show a handful of cases):** the side sweeps, 5 cm/s and the half-step stop-and-go
+are cut; main (6 methods x 4 speeds x 10 rows) and full-step stop-and-go remain, about
+10 h. **Figures (from the same decision, via the second session):** the main figure shows
+4 methods, the joint schedule (ours), fixed zones (the strongest baseline), wait outside
+(Lu 2026's rule, which contribution 2 tests) and obstacle blind (contribution 1); take turns
+and interlock go in the results table or get a sentence each; one clip of the joint
+schedule instead of one per method.
+
 Cut (2026-12-01): path choices and full rerouting (the old stretch milestone) and the second
-sweep. **If time runs short, cut in this order:** the side sweeps (from the paper; they
-are the last part of the sweep) → the clip per method (one clip of the joint schedule
-instead) → fewer speeds in the figures.
+sweep. **If time runs short, cut in this order:** fewer speeds in the figures → the
+stop-and-go comparison (a sentence instead of a figure).
 
 ## Code layout (planned)
 
