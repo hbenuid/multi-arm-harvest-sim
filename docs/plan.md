@@ -328,11 +328,8 @@ settings produced the first drop caused by the other arm.
 
 ### Open questions
 
-- Obstacle blind: when one arm touches a branch, the other arm's trip that is planned but
-  has not set off yet still sets off and is stopped part-way if it would meet the arm
-  backing out (seen once: planned before the touch at 40.6 s, set off at 45.0 s, stopped at
-  51.2 s, apple lost). A real cell would plan that trip again. Fixing it changes a baseline
-  (it would pick a little more); the user's call.
+- Obstacle blind, a planned trip set off after the other arm's touch: to be fixed before
+  the M3 sweep (decided 2026-12-01, see "Experiment sweep").
 - Next: M3 (question round on the compute budget first). Arm spacing / heights stay in the
   M3 sweep.
 
@@ -343,15 +340,24 @@ settings produced the first drop caused by the other arm.
   2026-11-30: with 30 apples per metre the arms cannot pick everything, so the
   rate is the clearest comparison).
 - **Second:** the fastest vehicle speed at which ≥95% of *reachable* apples are
-  picked (as in Pueyo Svoboda 2024 and Zhu & Vougioukas 2026). Found by
-  bisection on speed for each row; the median over rows is reported.
-  "Reachable" means at least one arm can pick the apple without collision at
-  some vehicle position. With dense rows it is slow, and it is reported as is.
-- Both are per unit of the run's whole time, the same way for every method:
-  *row speed* is metres of fruit wall harvested over that time, and *apples per
-  minute* is apples in the bin over it. They include the row's two ends (arms
-  waiting for the first apples; stops reaching past the last ones), so rows
-  must be long enough for those ends not to matter (M3 picks the length).
+  picked (as in Pueyo Svoboda 2024 and Zhu & Vougioukas 2026). Read off each row's speed
+  curve: every row already runs at several speeds for the headline, the grid includes one
+  slow speed, and the speed where the picked share crosses 95% is interpolated (between
+  the two speeds either side of it); if even the slowest speed falls short, it is reported
+  as "below" that speed. The median over rows is reported (decided 2026-12-01; was a
+  bisection per row, which would have cost more than the rest of the sweep at 30 apples
+  per metre). "Reachable" means at least one arm can pick the apple without collision at
+  some vehicle position.
+- Both are measured over the **middle of the row** only, the same way for every method
+  (decided 2026-12-01; was the run's whole time): only apples in a middle stretch where
+  every arm is working count, over the time the vehicle takes to pass that stretch. At a
+  constant speed that is the stretch's length over the speed; for stop-and-go the stretch
+  is a whole number of stops, and the time includes the stops. *Apples per minute* is
+  apples from the stretch in the bin over that time; *picked share* is those apples over
+  the stretch's reachable ones. A real row is ~100 m long, so its two ends (arms waiting
+  for the first apples, the last apples picked by fewer arms) hardly matter; on a
+  simulated 4 m row they would dominate. The stretch and the row length are chosen in M3
+  from a few long rows: where the picked share along the row is flat.
 - Arm idle time, planning time per decision, and the closest arm-to-arm
   distance (a safety check).
 - How often obstacles block apples or shrink or split their pick windows,
@@ -361,12 +367,26 @@ settings produced the first drop caused by the other arm.
 
 ## Experiment sweep
 
-Methods × branch density (sparse / typical / dense) × arm spacing (how much the
-arms overlap) × continuous/stop-and-go, with 2 and 3 arms. Fruit density is fixed
-at 30 apples per metre (decided 2026-11-30). Pick windows depend on the row and the vehicle position,
-not on the speed, so they are computed once per row and reused at every speed. Rows are
-random and seeded, about 50 per setting (fewer if time runs short), run in
-parallel on 24 cores.
+Decided 2026-12-01 (question round on the compute budget):
+
+| Choice | Decision |
+|---|---|
+| Machine | The user's 24-core computer, day and night, about 22 runs at once. One set of runs takes 1-2 days; two sets: v1 for the draft (Dec 10), final (Dec 16). |
+| Row ends | Measure the middle of the row only (see Metrics); rows about 4 m. |
+| 95% speed | Read off each row's speed curve; no bisection. |
+| Shape | **Main** comparison plus **side sweeps** that change one thing at a time. |
+| Main | All 6 methods (take turns, joint schedule, fixed zones, interlock, wait outside, obstacle blind); 3 arms, typical branches, 0.8 m spacing; 5 speeds; 20 rows (about 600 runs). |
+| Stop-and-go | Every method, on the main setting's 20 rows (one run per row: about 120 runs). Tests contribution 2 directly: do rules found on parked robots (interlock, wait outside; Lu 2026) rank the same when the vehicle keeps moving? |
+| Side sweeps | One change at a time: 2 arms; sparse and dense branches; arm spacing 0.6 m and 1.0 m. Methods by role: joint schedule and take turns (ours), fixed zones (contribution 2: how moving harvesters keep arms apart), obstacle blind (contribution 1: its overestimate should grow with branch density). 2 speeds, 10 rows (about 400 runs). If the arms cannot park clear of each other at 0.6 m, the user is told first. |
+| Planner speed | Not sped up first (decided 2026-12-01): a profile of one run spreads the time over collision checks (~1/3), shortening paths, following the apple with IK, timing with TOPP-RA and arm-to-arm checks, so no single fix gains much, and the budget fits as is. If a set runs too slow, rows are cut (20 to 15) instead. The i7-13700K's 24 threads (8 fast cores with two threads each, 8 slower cores) give about 15 cores' worth with 22 runs at once. |
+| PRs | M3a: the obstacle-blind fix, metrics over the middle, the parallel runner (seeded, resumable, each row's pick windows cached), a pilot on long rows choosing the stretch, row length and 5 speeds (shown to the user before the sweep). M3b: the main sweep and stop-and-go, first plots in paper/figures/. Side sweeps in M4. |
+| Obstacle-blind fix | Before the sweep: when an arm touches a branch, every other arm's trip that is planned but not started is called off and planned again (its apple is open again), as a real cell would. |
+
+Fruit density is fixed at 30 apples per metre (decided 2026-11-30). Pick windows depend on
+the row and the vehicle position, not on the speed, so they are computed once per row and
+reused at every speed and method. Rows are random and seeded; all methods run on the same
+rows and draws, so they are compared pair by pair (the same row varies by up to 5 apples
+between draws, more between rows).
 
 ## Sim-only simplifications (state them in the paper)
 
@@ -397,7 +417,7 @@ The intro/method and draft dates are guesses (the course dates aren't known).
 | M0 | Nov 27 | **Setup**: environment, library checks, paper skeleton, this plan | Tests pass, paper builds |
 | M1 | Nov 30 | **One arm harvests a moving wall**: row generator, vehicle + arm scene, IK checked against MuJoCo, collision checks (M1a); pick windows (M1b); trip planning (RRT-Connect + TOPP-RA), playback with suction and random pulls, a single-arm scheduler that picks the apple whose window closes soonest (M1c) | A clip of one arm picking apples from a moving wall; pick windows plotted for one row |
 | M2 | Dec 3 | **Two arms take turns**, in three PRs: the arm-to-arm check on timed motions, commitments, per-arm drop spots and parking poses (M2a); the take-turns planner, the two-arm run and a clip (M2b); the baselines in two PRs, fixed zones, interlock and wait outside the shared zone (M2c-1), then obstacle-blind and stop-and-go (M2c-2; may slip to Dec 4). Intro + method section due (guess). | A clip of two arms sharing the overlap without contact; all baselines run |
-| M3 | Dec 7 | **Experiments v1**: parallel runner, metrics, the speed bisection, first plots | Plots from a small sweep |
+| M3 | Dec 7 | **Experiments v1**: parallel runner, metrics (middle of the row; 95% speed read off the speed curve), a pilot on long rows to choose the stretch, row length and speeds, first plots | Plots from a small sweep |
 | M4 | Dec 10 | **Draft for peer review**: full sweep v1, results figures, a clip per method | The draft has real results |
 | M5 | Dec 14 | **Stretch**: path choices, then full rerouting if there's time (3 arms moved before M3) | Whatever is done is in the results |
 | M6 | Dec 17 | **Final**: reviewer fixes, final sweep, one command regenerates every figure, README | Final paper and code submitted |
@@ -422,12 +442,17 @@ src/harvest/
                     zones, interlock, wait outside); obstacle_blind, stop_and_go
   vehicle.py        how the vehicle moves: constant speed, or stop-and-go
   sim.py            kinematic playback, suction, random pull times
-  metrics.py        metrics and the speed bisection
+  metrics.py        metrics over the middle of the row, the 95% speed from the speed curve
+  experiments.py    jobs (one run each), run records, the pick-window cache, the parallel
+                    runner, and the named experiments (pilot; main, stop-and-go and side
+                    sweeps once the pilot has set rows and speeds)
   render.py         video clips (headless, EGL)
 scripts/            run experiments, make figures, render clips (render_scene.py: a picture of
                     the scene; plot_windows.py: the pick windows of one row;
                     run_harvest.py: one, two or three arms harvest a row, with a clip;
-                    watch_run.py: the same, replayed in MuJoCo's interactive viewer)
+                    watch_run.py: the same, replayed in MuJoCo's interactive viewer;
+                    run_experiment.py: a named experiment in parallel, resumable;
+                    pilot_report.py: what the pilot says about rows, stretch and speeds)
 tests/              tests for every module
 paper/              LaTeX (IEEE conference format)
 ```
