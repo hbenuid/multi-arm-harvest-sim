@@ -175,3 +175,15 @@ def test_a_failed_run_leaves_its_traceback_and_no_record(tmp_path):
     assert failed == [job.name]
     assert not record_path(tmp_path, job).exists()
     assert "Error" in record_path(tmp_path, job).with_suffix(".error.txt").read_text()
+
+
+def test_workers_run_with_one_math_library_thread_each(tmp_path, monkeypatch):
+    for var in ex.SINGLE_THREADED:
+        monkeypatch.delenv(var, raising=False)
+    job = Job("take turns", 5, 0.05, **TINY)
+    blocked = tmp_path / "a file"
+    blocked.write_text("")  # the run fails fast; only the environment matters here
+    ex.run_jobs([job], tmp_path, workers=1, cache_dir=blocked / "cache", log=lambda s: None)
+    import os
+
+    assert all(os.environ[var] == "1" for var in ex.SINGLE_THREADED)

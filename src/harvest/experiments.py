@@ -53,6 +53,11 @@ def code_fingerprint(files=None) -> str:
     return digest.hexdigest()[:12]
 
 
+# Environment for worker processes: one thread each for numpy's and scipy's math libraries.
+# Runs are single-threaded Python; with ~22 of them on 24 hardware threads, BLAS helper
+# threads only spin and steal CPU (found 2026-12-01: load 91, a third of each worker's CPU).
+SINGLE_THREADED = {"OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"}
+
 # The code this process loaded (the package is imported whole, never lazily), which is
 # what its runs are made with, whatever the files say by the time a run ends.
 LOADED_CODE = code_fingerprint()
@@ -339,6 +344,9 @@ def run_jobs(
     rows = {windows_key(j): j for j in todo}
     # Fresh worker processes: forking a process that has threads (numpy's math library
     # starts some) can deadlock a child, which in a two-day sweep would stall silently.
+    # They read the environment as they start: one BLAS thread each.
+    for var, value in SINGLE_THREADED.items():
+        os.environ.setdefault(var, value)
     ctx = get_context("spawn")
     log(f"{len(todo)} runs on {len(rows)} rows, {workers} at once")
     with ctx.Pool(min(workers, len(rows))) as pool:

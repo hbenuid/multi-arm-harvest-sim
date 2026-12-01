@@ -23,6 +23,11 @@ import sys
 from collections import Counter
 
 os.environ.setdefault("MUJOCO_GL", "egl")
+# One thread per run for numpy's and scipy's math libraries (set before they load): with
+# ~22 runs on 24 hardware threads, their helper threads only spin and steal CPU from the
+# runs (found 2026-12-01: load 91, a third of each worker's CPU in helpers).
+for _var in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_var, "1")
 
 from harvest.experiments import (  # noqa: E402
     EXPERIMENTS,
