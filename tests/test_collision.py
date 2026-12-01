@@ -579,3 +579,66 @@ def test_checker_agrees_with_pairwise_distances_for_random_two_arm_configuration
         disagreements += unsafe != (gap < 0)
     assert tried > 250 and 0 < unsafe_count < tried
     assert disagreements == 0
+
+
+# ------------------------------------------------------------------ checks without the row
+
+
+@pytest.fixture(scope="module")
+def long_row_scene():
+    from harvest.orchard import generate_row
+
+    return build_scene(generate_row(RowConfig(length=4.0), seed=200), HarvesterLayout(n_arms=3))
+
+
+def _random_qs(n, seed):
+    rng = np.random.default_rng(seed)
+    return rng.uniform(np.maximum(JOINT_LOWER, -np.pi), np.minimum(JOINT_UPPER, np.pi), (n, 6))
+
+
+def test_the_scene_without_the_row_is_the_same_vehicle_and_arms(long_row_scene):
+    bare = long_row_scene.without_row()
+    assert bare.row is None and long_row_scene.without_row() is bare  # built once
+    assert bare.without_row() is bare
+    assert bare.arms == long_row_scene.arms and bare.layout == long_row_scene.layout
+    assert bare.vehicle_qadr == long_row_scene.vehicle_qadr
+    for a in bare.arms:
+        np.testing.assert_array_equal(bare.arm_qadr[a], long_row_scene.arm_qadr[a])
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_a_check_without_the_row_answers_as_the_full_scene_ignoring_it(long_row_scene, strict):
+    # Travel in the aisle is checked on the scene without the row; it must say exactly what
+    # a full-scene checker with the row switched off says, carried apple or not.
+    for arm in long_row_scene.arms:
+        full = CollisionChecker(long_row_scene, obstacles=False, arms=[arm], strict=strict)
+        bare = CollisionChecker(
+            long_row_scene.without_row(), obstacles=False, arms=[arm], strict=strict
+        )
+        for carrying in (False, True):
+            full.set_carrying(arm, carrying, 0.04 if carrying else None)
+            bare.set_carrying(arm, carrying, 0.04 if carrying else None)
+            answers = [
+                (full.in_collision(x, {arm: q}), bare.in_collision(x, {arm: q}))
+                for x, q in zip(np.linspace(-1, 5, 400), _random_qs(400, arm), strict=True)
+            ]
+            assert all(f == b for f, b in answers)
+            assert 0 < sum(f for f, _ in answers) < len(answers)  # both kinds were seen
+
+
+def test_arm_to_arm_gaps_without_the_row_are_exact(long_row_scene, monkeypatch):
+    fast = ArmGapChecker(long_row_scene, strict=True)
+    assert fast.scene.row is None
+    np.testing.assert_array_equal(fast.apple_radii, long_row_scene.row.apple_radii)
+    from harvest.scene import Scene
+
+    monkeypatch.setattr(Scene, "without_row", lambda self: self)  # the old way: full model
+    slow = ArmGapChecker(long_row_scene, strict=True)
+    assert slow.scene.row is not None
+    qs = _random_qs(600, 7).reshape(200, 3, 6)
+    for k, (q0, q1, q2) in enumerate(qs):
+        radius = (None, 0.035, 0.0425)[k % 3]
+        for c in (fast, slow):
+            c.set_carrying(1, radius)
+        arm_q = {0: q0, 1: q1, 2: q2}
+        assert fast.gap(arm_q) == slow.gap(arm_q)

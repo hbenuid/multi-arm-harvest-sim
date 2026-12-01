@@ -53,6 +53,11 @@ def code_fingerprint(files=None) -> str:
     return digest.hexdigest()[:12]
 
 
+# The code this process loaded (the package is imported whole, never lazily), which is
+# what its runs are made with, whatever the files say by the time a run ends.
+LOADED_CODE = code_fingerprint()
+
+
 @dataclass(frozen=True)
 class Job:
     """One run: a method on one row, at one speed (or stopping and going)."""
@@ -66,6 +71,7 @@ class Job:
     branches: str = "typical"
     row_length: float = 6.0  # m of row with fruit
     run_seed: int | None = None  # the run's draws (pull times, planner); default row_seed
+    stop_step: float = 1.0  # stop-and-go: stops this fraction of the covered stretch apart
 
     def __post_init__(self):
         if self.method not in METHODS:
@@ -74,6 +80,8 @@ class Job:
             raise ValueError(f"unknown vehicle mode {self.vehicle!r}")
         if (self.speed is None) != (self.vehicle == "stop and go"):
             raise ValueError("a speed for continuous driving, none for stop-and-go")
+        if self.stop_step != 1.0 and self.vehicle != "stop and go":
+            raise ValueError("a stop step only for stop-and-go")
         if self.branches not in BRANCH_DENSITIES:
             raise ValueError(f"unknown branch density {self.branches!r}")
         if self.run_seed is None:
@@ -81,7 +89,10 @@ class Job:
 
     @property
     def name(self) -> str:
-        pace = "stops" if self.speed is None else f"{self.speed:g}mps"
+        if self.speed is not None:
+            pace = f"{self.speed:g}mps"
+        else:
+            pace = "stops" if self.stop_step == 1.0 else f"stops{self.stop_step:g}"
         return (
             f"{self.method}_{pace}_{self.n_arms}arms_{self.spacing:g}m_{self.branches}"
             f"_{self.row_length:g}m_row{self.row_seed}_draw{self.run_seed}"
@@ -96,7 +107,11 @@ class Job:
     def settings(self) -> RunSettings:
         speed = RunSettings.speed if self.speed is None else self.speed
         return RunSettings(
-            speed=speed, seed=self.run_seed, method=self.method, vehicle=self.vehicle
+            speed=speed,
+            seed=self.run_seed,
+            method=self.method,
+            vehicle=self.vehicle,
+            stop_step=self.stop_step,
         )
 
     def scene(self):
@@ -167,10 +182,12 @@ def run_record(job: Job, result: RunResult, seconds: float, windows_seconds: flo
     if isinstance(vehicle, ConstantSpeed):
         motion = {"mode": "continuous", "speed": vehicle.speed, "x0": vehicle.x0}
     elif isinstance(vehicle, StopAndGo):
+        lo, hi = reach(scene.layout).covered_interval()
         motion = {
             "mode": "stop and go",
             "stops": [list(s) for s in vehicle.stops],
-            "covered": list(reach(scene.layout).covered_interval()),
+            "covered": [lo, hi],
+            "step": (hi - lo) * result.settings.stop_step,
         }
     else:
         raise TypeError(f"unknown vehicle {type(vehicle).__name__}")
@@ -179,7 +196,7 @@ def run_record(job: Job, result: RunResult, seconds: float, windows_seconds: flo
     return {
         "name": job.name,
         "job": asdict(job),
-        "code": code_fingerprint(),
+        "code": LOADED_CODE,
         "row_length": job.row_length,
         "apple_x": scene.row.apples[:, 0].tolist(),
         "reachable": [a in result.reachable for a in range(n)],
@@ -248,18 +265,38 @@ def pending(jobs, out_dir: Path, rerun_stale: bool = False) -> list[Job]:
     return todo
 
 
+# How many times slower than real time a run goes in the middle of a long row with ~20
+# runs at once, measured by the pilot (2026-12-01): joint schedule 19, fixed zones 9.5,
+# stop-and-go 2.7; the others are guesses between the two. The planner speed-up after the
+# pilot made runs 1.4-1.6x faster on short rows, more on long ones: divided by 1.6 here.
+SPEED_UP = 1.6
+SLOWDOWN = {
+    "joint schedule": 19.0 / SPEED_UP,
+    "take turns": 12.0 / SPEED_UP,
+    "fixed zones": 9.5 / SPEED_UP,
+    "interlock": 11.0 / SPEED_UP,
+    "wait outside": 11.0 / SPEED_UP,
+    "obstacle blind": 9.0 / SPEED_UP,
+}
+STOP_AND_GO_SECONDS_PER_M = 75.0  # pilot: ~1000 s of simulated time per 13.4 m of driving
+
+
 def estimated_cost(job: Job) -> float:
-    """Rough core-seconds for a job, for ordering and the dry run: the simulated time
-    times how much slower than real time a run goes with ~20 others (measured
-    2026-11-30/12-01 on 3-arm rows: about 4 for take turns, 6 for the joint schedule)."""
-    speed = 0.012 if job.speed is None else job.speed  # stop-and-go: about this, on average
-    ratio = 6.0 if job.method == "joint schedule" else 4.0
-    return ratio * job.travel() / speed * job.n_arms / 3
+    """Rough core-seconds for a job with ~20 others, for ordering and the dry run."""
+    if job.speed is None:
+        simulated = STOP_AND_GO_SECONDS_PER_M * job.travel() / job.stop_step**0.5
+        return 2.7 / SPEED_UP * simulated * job.n_arms / 3
+    return SLOWDOWN[job.method] * job.travel() / job.speed * job.n_arms / 3
 
 
 def _worker(args):
-    job, out_dir, cache_dir = args
+    job, out_dir, cache_dir, code = args
     try:
+        if LOADED_CODE != code:
+            raise RuntimeError(
+                f"the code changed since the experiment started ({code} -> {LOADED_CODE}); "
+                "run long experiments with --snapshot"
+            )
         record = run_job(job, cache_dir)
     except Exception:
         error = record_path(out_dir, job).with_suffix(".error.txt")
@@ -294,6 +331,7 @@ def run_jobs(
     """Run the jobs that have no record yet, in parallel, slowest first. Pick windows are
     computed first, once per row. Returns the names of the jobs that failed (each leaves
     a .error.txt with its traceback next to where its record would be)."""
+    code = code_fingerprint()
     todo = sorted(pending(jobs, out_dir, rerun_stale), key=estimated_cost, reverse=True)
     if not todo:
         log("nothing to run")
@@ -309,7 +347,7 @@ def run_jobs(
     failed = []
     clock = time.perf_counter()
     with ctx.Pool(min(workers, len(todo)), maxtasksperchild=1) as pool:
-        tasks = [(j, out_dir, cache_dir) for j in todo]
+        tasks = [(j, out_dir, cache_dir, code) for j in todo]
         for k, (name, seconds) in enumerate(pool.imap_unordered(_worker, tasks), 1):
             hours = (time.perf_counter() - clock) / 3600
             if seconds is None:
@@ -345,4 +383,52 @@ def pilot() -> list[Job]:
     return jobs
 
 
-EXPERIMENTS = {"pilot": pilot}
+# Rows never used for tuning or the pilot (tuning: 1-9; pilot: 200-203).
+MAIN_ROWS = range(100, 110)
+SIDE_ROWS = range(100, 105)
+SPEEDS = (0.0125, 0.015, 0.02, 0.03, 0.05)  # m/s, chosen from the pilot
+SIDE_SPEEDS = (0.015, 0.03)
+ROW_LENGTH = 10.0
+MIDDLE = (1.0, 1.0)  # m left out at the start and the end of the row (the pilot)
+SIDE_METHODS = ("joint schedule", "take turns", "fixed zones", "obstacle blind")
+
+
+def main() -> list[Job]:
+    """Every method at every speed: 3 arms, typical branches, 0.8 m apart (docs/plan.md)."""
+    return [
+        Job(method, row, speed, row_length=ROW_LENGTH)
+        for method in METHODS
+        for speed in SPEEDS
+        for row in MAIN_ROWS
+    ]
+
+
+def stop_and_go() -> list[Job]:
+    """Every method stopping and going, with stops tiling the reach and with half steps."""
+    return [
+        Job(method, row, None, "stop and go", row_length=ROW_LENGTH, stop_step=step)
+        for method in METHODS
+        for step in (1.0, 0.5)
+        for row in MAIN_ROWS
+    ]
+
+
+def side() -> list[Job]:
+    """One change at a time from the main setting, for the methods with a role in it."""
+    changes = (
+        dict(n_arms=2),
+        dict(branches="sparse"),
+        dict(branches="dense"),
+        dict(spacing=0.6),
+        dict(spacing=1.0),
+    )
+    return [
+        Job(method, row, speed, row_length=ROW_LENGTH, **change)
+        for change in changes
+        for method in SIDE_METHODS
+        for speed in SIDE_SPEEDS
+        for row in SIDE_ROWS
+    ]
+
+
+EXPERIMENTS = {"pilot": pilot, "main": main, "stop-and-go": stop_and_go, "side": side}

@@ -328,8 +328,8 @@ settings produced the first drop caused by the other arm.
 
 ### Open questions
 
-- Obstacle blind, a planned trip set off after the other arm's touch: to be fixed before
-  the M3 sweep (decided 2026-12-01, see "Experiment sweep").
+- Obstacle blind, a planned trip set off after the other arm's touch: fixed 2026-12-01
+  (other arms' unstarted trips are called off and planned again).
 - Next: M3 (question round on the compute budget first). Arm spacing / heights stay in the
   M3 sweep.
 
@@ -372,13 +372,13 @@ Decided 2026-12-01 (question round on the compute budget):
 | Choice | Decision |
 |---|---|
 | Machine | The user's 24-core computer, day and night, about 22 runs at once. One set of runs takes 1-2 days; two sets: v1 for the draft (Dec 10), final (Dec 16). |
-| Row ends | Measure the middle of the row only (see Metrics); rows about 4 m. |
+| Row ends | Measure the middle of the row only (see Metrics). After the pilot (2026-12-01): **10 rows of 10 m**, measured from 1 m to 9 m. |
 | 95% speed | Read off each row's speed curve; no bisection. |
 | Shape | **Main** comparison plus **side sweeps** that change one thing at a time. |
-| Main | All 6 methods (take turns, joint schedule, fixed zones, interlock, wait outside, obstacle blind); 3 arms, typical branches, 0.8 m spacing; 5 speeds; 20 rows (about 600 runs). |
-| Stop-and-go | Every method, on the main setting's 20 rows (one run per row: about 120 runs). Tests contribution 2 directly: do rules found on parked robots (interlock, wait outside; Lu 2026) rank the same when the vehicle keeps moving? |
-| Side sweeps | One change at a time: 2 arms; sparse and dense branches; arm spacing 0.6 m and 1.0 m. Methods by role: joint schedule and take turns (ours), fixed zones (contribution 2: how moving harvesters keep arms apart), obstacle blind (contribution 1: its overestimate should grow with branch density). 2 speeds, 10 rows (about 400 runs). If the arms cannot park clear of each other at 0.6 m, the user is told first. |
-| Planner speed | Not sped up first (decided 2026-12-01): a profile of one run spreads the time over collision checks (~1/3), shortening paths, following the apple with IK, timing with TOPP-RA and arm-to-arm checks, so no single fix gains much, and the budget fits as is. If a set runs too slow, rows are cut (20 to 15) instead. The i7-13700K's 24 threads (8 fast cores with two threads each, 8 slower cores) give about 15 cores' worth with 22 runs at once. |
+| Main | All 6 methods (take turns, joint schedule, fixed zones, interlock, wait outside, obstacle blind); 3 arms, typical branches, 0.8 m spacing; speeds **1.25, 1.5, 2, 3 and 5 cm/s**; 10 rows of 10 m (300 runs; was 20 rows, changed after the pilot). |
+| Stop-and-go | Every method, on the main setting's 10 rows, with two step sizes: stops tiling the reach (2.99 m for 3 arms, as decided 2026-11-29) and **half steps** (each apple seen from two stops; Liu 2026 steps 0.8 m), added after the pilot (120 runs). Tests contribution 2 directly: do rules found on parked robots (interlock, wait outside; Lu 2026) rank the same when the vehicle keeps moving? |
+| Side sweeps | One change at a time: 2 arms; sparse and dense branches; arm spacing 0.6 m and 1.0 m. Methods by role: joint schedule and take turns (ours), fixed zones (contribution 2: how moving harvesters keep arms apart), obstacle blind (contribution 1: its overestimate should grow with branch density). 2 speeds, 5 rows of 10 m (about 200 runs). If the arms cannot park clear of each other at 0.6 m, the user is told first. |
+| Planner speed | **Sped up first** (decided after the pilot, 2026-12-01: the pilot showed runs in the middle of a long row are 2-3x slower than the short-row batches the first estimate came from, so one set is about 2 days of the machine, not 1). Easy wins only, aiming at ~1.3x; the tests and a paired check that results hold come before the sweep. (The first answer, from the wrong estimate, was no speed-up.) A profile of one run spreads the time over collision checks (~1/3), shortening paths, following the apple with IK, timing with TOPP-RA and arm-to-arm checks, so no single fix gains much. The i7-13700K's 24 threads (8 fast cores with two threads each, 8 slower cores) give about 15 cores' worth with 22 runs at once. |
 | PRs | M3a: the obstacle-blind fix, metrics over the middle, the parallel runner (seeded, resumable, each row's pick windows cached), a pilot on long rows choosing the stretch, row length and 5 speeds (shown to the user before the sweep). M3b: the main sweep and stop-and-go, first plots in paper/figures/. Side sweeps in M4. |
 | Obstacle-blind fix | Before the sweep: when an arm touches a branch, every other arm's trip that is planned but not started is called off and planned again (its apple is open again), as a real cell would. |
 
@@ -387,6 +387,52 @@ the row and the vehicle position, not on the speed, so they are computed once pe
 reused at every speed and method. Rows are random and seeded; all methods run on the same
 rows and draws, so they are compared pair by pair (the same row varies by up to 5 apples
 between draws, more between rows).
+
+### Pilot (2026-12-01)
+
+4 fresh rows (seeds 200-203) of 10 m, 3 arms, typical branches; joint schedule and fixed
+zones at 1 and 3 cm/s, and the joint schedule stopping and going
+(results/experiments/pilot/, `scripts/pilot_report.py`).
+
+- **Row ends:** at 3 cm/s only the first 0.5 m of the row is inflated (77-98% picked
+  against about 45% after it; the arms are idle when the first apples come); nothing shows
+  at the end. A 1 m margin each end is enough (the guess of ~3.4 m, the arms' joint reach,
+  was wrong). Stop-and-go is measured over its whole stops inside the same stretch.
+- **Speed curve:** both methods pick ~100% at 1 cm/s and about half at 3 cm/s; in the
+  middle of the row they reach about 22 apples/min, so the 95% speed is near 1.3-1.5 cm/s.
+- **Joint schedule vs fixed zones:** +6% apples/min at 3 cm/s (+1% to +11% per row), the
+  same at 1 cm/s. Keeping the arms apart is a strong baseline.
+- **Stop-and-go** (stops every 2.99 m) picks 84% of reachable apples in the middle (68-100%
+  per row) at 1.3 cm/s on average: apples that branches leave open only between two stops
+  are missed. Hence the half-step variant.
+- **Cost:** in the middle of a long row every arm plans all the time: runs take 19x real
+  time for the joint schedule and 9.5x for fixed zones (with 20 runs at once), 2-3x the
+  short-row batches. The closest arm-to-arm gap was 2.0-2.2 cm in every run.
+
+### Planner speed-up (2026-12-01)
+
+Two changes that leave every result exactly as it was (tests compare the answers, and
+fixed runs give identical records before and after):
+
+- **Checks that never look at the row use a scene without it** (`Scene.without_row`): travel
+  in the aisle (about 85% of all collision checks) and the arm-to-arm check. MuJoCo
+  recomputes every body at every check, and each branch is a body: a check took 5.4 us
+  without a row, 7.8 us on a 1.5 m row and 14.3 us on a 10 m row. This is why long rows
+  ran 2-3x slower per simulated second than the short-row batches.
+- **Edges are checked end first, then by halving** (`rrt.check_order`) instead of walking
+  from one end: a blocked edge is found after a few checks; a clear one checks the same
+  points, so the answer never changes.
+
+Five fixed runs (joint schedule, fixed zones, obstacle blind, stop-and-go; rows of 0.6-3 m)
+gave identical records before and after, 1.4-1.6x faster (obstacle blind on 0.6 m: 1.05x);
+on the 10 m rows of the sweep the gain should be larger (2.6x per row-free check there).
+The IK along the apple's path and TOPP-RA were left alone: faster versions would change
+results slightly, and the gain already beats the 1.3x aimed for.
+
+Long experiments run from a frozen copy of the last commit (`run_experiment.py
+--snapshot`, a git worktree in .cache/sweeps/), and every run checks that the code it
+loaded is the code the experiment started with, so editing during a sweep cannot mix
+versions.
 
 ## Sim-only simplifications (state them in the paper)
 

@@ -29,6 +29,14 @@ def test_a_job_needs_a_speed_exactly_when_driving_continuously():
         Job("take turns", 1, 0.02, vehicle="hover")
 
 
+def test_half_steps_are_a_stop_and_go_job_of_their_own():
+    half = Job("take turns", 1, None, "stop and go", stop_step=0.5)
+    assert half.name != Job("take turns", 1, None, "stop and go").name
+    assert "stops0.5" in half.name and half.settings().stop_step == 0.5
+    with pytest.raises(ValueError, match="stop step"):
+        Job("take turns", 1, 0.02, stop_step=0.5)
+
+
 def test_a_job_draws_with_its_row_seed_unless_told_otherwise():
     assert Job("take turns", 7, 0.02).run_seed == 7
     assert Job("take turns", 7, 0.02, run_seed=107).run_seed == 107

@@ -144,6 +144,10 @@ class RunSettings:
     vehicle: str = "continuous"
     drive_speed: float = 0.3  # stop and go: between stops (m/s)
     drive_accel: float = 0.3  # stop and go: easing in and out (m/s^2)
+    # Stop and go: stops this fraction of the covered stretch apart. 1 tiles the arms'
+    # reach with no overlap (decided 2026-11-29); 0.5 is half steps, each apple seen from
+    # two stops (added 2026-12-01; Liu 2026 steps 0.8 m).
+    stop_step: float = 1.0
     seed: int = 0
     trip: TripSettings = TripSettings()
 
@@ -582,11 +586,14 @@ class _Harvest:
         """Park, pick everything in reach, drive one step on; repeat along the row.
 
         A step is the shortest stretch of wall the arms cover together at any fruit
-        height, so the stops leave no gaps (planners/zones.py, Reach.covered_interval).
+        height, so the stops leave no gaps (planners/zones.py, Reach.covered_interval), or
+        a fraction of it (RunSettings.stop_step: overlapping stops).
         """
         settings = self.settings
         lo, hi = reach(self.scene.layout).covered_interval()
-        step = hi - lo
+        if not 0 < settings.stop_step <= 1:
+            raise ValueError("stops may overlap, but never leave a gap")
+        step = (hi - lo) * settings.stop_step
         xs = [self.scene.row.apples[a][0] for a in self.reachable]
         x_first, x_last = min(xs) - hi, max(xs) - lo
         n_stops = int(np.ceil((x_last - x_first) / step - 1e-9)) + 1

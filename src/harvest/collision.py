@@ -369,6 +369,11 @@ class ArmGapChecker:
     """
 
     def __init__(self, scene, *, strict: bool = False, arms: Iterable[int] | None = None):
+        # Arm to arm never involves the row: measure on the scene without it (the same gaps,
+        # much faster on long rows; Scene.without_row), keeping the row's apple sizes for
+        # apples at a cup.
+        self.apple_radii = None if scene.row is None else scene.row.apple_radii
+        scene = scene.without_row()
         self.scene = scene
         self.model = copy.deepcopy(scene.collision_model or scene.model)
         self.data = mujoco.MjData(self.model)

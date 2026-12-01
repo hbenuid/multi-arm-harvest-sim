@@ -75,3 +75,33 @@ def test_shortcutting_keeps_the_path_valid_and_never_longer(seed):
     np.testing.assert_array_equal(short[-1], GOAL)
     assert path_length(short) <= path_length(path) + 1e-12
     assert densely_valid(short, outside_box)
+
+
+def test_every_point_of_an_edge_is_checked_once_with_the_end_first():
+    from harvest.rrt import check_order
+
+    for n in range(1, 300):
+        order = check_order(n)
+        assert order[0] == n and sorted(order) == list(range(1, n + 1))
+
+
+def test_the_check_order_changes_no_answer_and_finds_walls_sooner():
+    rng = np.random.default_rng(3)
+    for _ in range(300):
+        # A random thin wall somewhere in joint space; walk an edge through or past it.
+        c, w = rng.uniform(-2, 2), rng.uniform(0.005, 0.1)
+        calls = []
+
+        def valid(q, c=c, w=w, calls=calls):
+            calls.append(1)
+            return not abs(q[0] - c) < w
+
+        a = rng.uniform(-3, 3, 6)
+        while not valid(a):
+            a = rng.uniform(-3, 3, 6)
+        b = rng.uniform(-3, 3, 6)
+        n = int(np.ceil(np.max(np.abs(b - a)) / 0.02))
+        walked = all(valid(a + (b - a) * (k / n)) for k in range(1, n + 1)) if n else valid(b)
+        calls.clear()
+        assert edge_is_valid(a, b, valid, 0.02) == walked
+        assert len(calls) <= max(n, 1)

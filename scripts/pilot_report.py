@@ -110,6 +110,7 @@ def main():
     panels = sorted({(k[0], k[1]) for k in groups}, key=lambda p: (p[1] is None, p[1] or 0))
     fig, axes = plt.subplots(1, len(panels), figsize=(4.2 * len(panels), 3.4), sharey=True)
     for ax, (mode, speed) in zip(np.atleast_1d(axes), panels, strict=True):
+        placed = []  # end labels so far (the legend names every line anyway)
         for key in sorted(k for k in groups if (k[0], k[1]) == (mode, speed)):
             starts, reach, picked = pooled_profile(groups[key])
             share = picked / np.maximum(reach, 1)
@@ -118,15 +119,17 @@ def main():
             mids = starts + BIN / 2
             ax.plot(mids, share, color=color, lw=2, label=key[2])
             ax.plot(mids, share, "o", color=color, ms=4, mec="white", mew=1)
-            ax.annotate(
-                key[2],
-                (mids[-1], share[-1]),
-                xytext=(4, 0),
-                textcoords="offset points",
-                color=TEXT,
-                fontsize=8,
-                va="center",
-            )
+            if all(abs(share[-1] - y) > 0.06 for y in placed):
+                ax.annotate(
+                    key[2],
+                    (mids[-1], share[-1]),
+                    xytext=(4, 0),
+                    textcoords="offset points",
+                    color=TEXT,
+                    fontsize=8,
+                    va="center",
+                )
+                placed.append(share[-1])
         ax.set_title("stop and go" if speed is None else f"{speed} m/s", color=TEXT, fontsize=10)
         ax.set_xlabel("apple position along the row (m)", color=MUTED, fontsize=9)
         ax.set_xlim(0, length + 2.2)

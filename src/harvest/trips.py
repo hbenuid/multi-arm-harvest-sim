@@ -384,7 +384,10 @@ class TransitPlanner:
         with_row = with_row and not self.blind
         key = (carrying, with_row)
         if key not in self._checkers:
-            self._checkers[key] = CollisionChecker(self.scene, obstacles=with_row, arms=[self.arm])
+            # Travel in the aisle never looks at the row: check it on the scene without one
+            # (the same answers, much faster on long rows; Scene.without_row).
+            scene = self.scene if with_row else self.scene.without_row()
+            self._checkers[key] = CollisionChecker(scene, obstacles=with_row, arms=[self.arm])
         c = self._checkers[key]
         c.set_carrying(self.arm, carrying, radius)
         return c

@@ -8,9 +8,11 @@ sooner, are not there). So only apples in a middle stretch of the row count, ove
 the vehicle takes to pass that stretch:
 
 - at a constant speed v, a stretch [a, b] of row takes (b - a) / v;
-- stop-and-go passes it in whole stops: the stops whose covered stretch (the wall a parked
-  vehicle covers for certain) lies inside [a, b], from arriving at the first of them to
-  arriving at the stop after the last.
+- stop-and-go passes it in whole stops. Each stop owns the stretch of wall it is the last
+  stop to cover: one step long, at the rear of what it covers (the wall a parked vehicle
+  covers for certain); with stops that tile the reach, all of it. The stops whose owned
+  stretch lies inside [a, b] count, from arriving at the first of them to arriving at the
+  stop after the last.
 
 Every method is measured the same way. The functions here work on a run *record* (a
 plain dict, see experiments.run_record), so the stretch can be chosen after the runs.
@@ -77,21 +79,25 @@ def middle_rates(record: dict, lo: float, hi: float) -> Rates | None:
         return Rates(lo, hi, reachable, picked, (hi - lo) / vehicle["speed"])
     if vehicle["mode"] != "stop and go":
         raise ValueError(f"unknown vehicle mode {vehicle['mode']!r}")
-    # Stops whose covered stretch lies inside [lo, hi); each is passed from its arrival to
-    # the arrival at the next stop. The run's last stop has no next one (and the arms may
-    # be done before the vehicle even gets there), so it never counts.
+    # Stops whose owned stretch [x + c_lo, x + c_lo + step) lies inside [lo, hi); each is
+    # passed from its arrival to the arrival at the next stop. The run's last stop has no
+    # next one (and the arms may be done before the vehicle even gets there), so it never
+    # counts. Records made before half steps existed had full steps only.
     c_lo, c_hi = vehicle["covered"]
+    step = vehicle.get("step", c_hi - c_lo)
     stops = vehicle["stops"]  # (arrival time, x)
     arrivals = [t for t, _ in stops]
     inside = [
-        k for k, (_, x) in enumerate(stops[:-1]) if x + c_lo >= lo - 1e-9 and x + c_hi <= hi + 1e-9
+        k
+        for k, (_, x) in enumerate(stops[:-1])
+        if x + c_lo >= lo - 1e-9 and x + c_lo + step <= hi + 1e-9
     ]
     if not inside:
         return None
     if inside != list(range(inside[0], inside[-1] + 1)):
         raise ValueError("stops are not in order along the row")
     first, last = inside[0], inside[-1]
-    a, b = stops[first][1] + c_lo, stops[last][1] + c_hi
+    a, b = stops[first][1] + c_lo, stops[last][1] + c_lo + step
     reachable, picked = _counts(record, a, b)
     return Rates(a, b, reachable, picked, arrivals[last + 1] - arrivals[first])
 

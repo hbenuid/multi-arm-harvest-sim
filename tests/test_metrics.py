@@ -89,6 +89,19 @@ def test_the_last_stop_never_counts_and_a_stretch_without_a_whole_stop_has_none(
     assert middle_rates(rec, 1.0, 5.0) is None  # no stop's 3 m fits in 4 m here
 
 
+def test_with_half_steps_each_stop_owns_the_rear_step_of_what_it_covers():
+    # Stops every 1.5 m, each covering 3 m: stop k is the last to cover [x - 1.5, x).
+    half = dict(STOPS, step=1.5, stops=[[0.0, 1.5], [60.0, 3.0], [130.0, 4.5], [190.0, 6.0]])
+    xs = [0.2, 1.4, 1.6, 2.9, 3.1, 4.4]
+    rec = record(xs, [True] * 6, [True, True, False, True, True, False], half)
+    r = middle_rates(rec, 0.0, 4.5)  # stops 0-2 own 0-1.5, 1.5-3, 3-4.5; stop 3 is last
+    assert (r.lo, r.hi, r.seconds) == (0.0, 4.5, pytest.approx(190.0))
+    assert (r.reachable, r.picked) == (6, 4)
+    r = middle_rates(rec, 1.0, 4.5)  # stop 0's stretch starts before 1 m
+    assert (r.lo, r.hi, r.seconds) == (1.5, 4.5, pytest.approx(130.0))
+    assert (r.reachable, r.picked) == (4, 2)
+
+
 def test_the_share_profile_bins_the_row():
     xs = [0.1, 0.4, 0.6, 1.2]
     rec = record(xs, [True, True, True, False], [True, False, True, False], CONTINUOUS, 1.5)

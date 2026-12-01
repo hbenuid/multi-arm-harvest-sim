@@ -182,6 +182,19 @@ class Scene:
     camera: dict[str, int] = field(default_factory=dict)
     # The same model without display meshes, same indices: what collision checkers copy.
     collision_model: mujoco.MjModel | None = None
+    _without_row: Scene | None = field(default=None, repr=False, compare=False)
+
+    def without_row(self) -> Scene:
+        """The same vehicle and arms with no row, built once and kept: for checks that never
+        look at the row (travel in the aisle, arm to arm). MuJoCo recomputes every body at
+        every check, so a row's hundreds of branch bodies would only slow those checks down
+        (2.6x on a 10 m row). Its joint and site numbers are this scene's; its geom numbers
+        are not (the row's geoms come first here)."""
+        if self.row is None:
+            return self
+        if self._without_row is None:
+            self._without_row = build_scene(None, self.layout, self.arms)
+        return self._without_row
 
     def mount_pose(self, arm: int, vehicle_x: float) -> np.ndarray:
         """Pose (4x4) of an arm's mount frame in the world when the vehicle is at vehicle_x."""
