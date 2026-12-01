@@ -1,59 +1,45 @@
 % ME570 final paper. Build from this folder with:  latexmk
 % The PDF lands in paper/build/main.pdf.
 %
-% Review mode (\reviewtrue) hides the author, adds line numbers and marks
-% every page "For Review Only", for the double-blind peer review round.
-% Switch to \reviewfalse for the final version.
+% CVPR template, camera-ready ("final") version, as the course's example papers use
+% (docs/example-papers.md). At most 8 pages INCLUDING references (docs/plan.md).
+% cvpr.sty and ieeenat_fullname.bst come from the official author kit,
+% https://github.com/cvpr-org/author-kit (commit 7f4a6a1, CVPR 2027).
 %
 % The % comments in each section are an outline taken from docs/plan.md.
 % Replace them with your own text.
 
-\documentclass[conference]{IEEEtran}
-\IEEEoverridecommandlockouts
+\documentclass[10pt,twocolumn,letterpaper]{article}
 
-\newif\ifreview
-\reviewtrue
+\usepackage{cvpr}  % camera-ready: author block, no line numbers, no header
+% (cvpr.sty loads natbib with numbered citations, caption, subcaption, booktabs,
+% graphicx, xcolor, amsmath and amssymb.)
 
-\usepackage{cite}
-\usepackage{amsmath,amssymb,amsfonts}
-\usepackage{graphicx}
-\usepackage{booktabs}
-\usepackage{xcolor}
+\usepackage{amsfonts}
 \usepackage{algorithm}
 \usepackage{algpseudocode}
-\usepackage[caption=false,font=footnotesize]{subfig}
 \usepackage{siunitx}
-\usepackage[hidelinks]{hyperref}
-\usepackage[capitalise,nameinlink]{cleveref}
 
 \graphicspath{{figures/}}
-
-\ifreview
-  \usepackage[switch]{lineno}
-  \usepackage{eso-pic}
-  \AddToShipoutPictureBG{%
-    \AtPageLowerLeft{%
-      \makebox[\paperwidth]{\raisebox{0.4in}{\footnotesize *** For Review Only ***}}}}
-\fi
 
 % Margin notes while drafting; they disappear when \todo is redefined as empty.
 \newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
 
-\begin{document}
+% hyperref last, as the kit asks; cvpr.sty then loads cleveref (\cref, \Cref) with
+% its own short names (Sec., Tab., Fig.).
+\definecolor{cvprblue}{rgb}{0.21,0.49,0.74}
+\usepackage[pagebackref,breaklinks,colorlinks,allcolors=cvprblue]{hyperref}
 
-\title{Obstacle-Aware Pick Windows for Multi-Arm Harvesting on a Moving Vehicle\\
-  % TODO: final title (working title)
+\title{Obstacle-Aware Pick Windows for Multi-Arm Harvesting on a Moving Vehicle}
+% TODO: final title (working title)
+
+\author{Author Name\\
+Boston University\\
+{\tt\small email}
 }
 
-\ifreview
-  \author{\IEEEauthorblockN{Anonymous Author(s)}}
-\else
-  \author{\IEEEauthorblockN{Author Name}
-    \IEEEauthorblockA{Boston University\\ email}}
-\fi
-
+\begin{document}
 \maketitle
-\ifreview\linenumbers\fi
 
 \begin{abstract}
   % Problem: single harvesting arms are too slow, so machines carry several.
@@ -179,7 +165,10 @@
 % sections cite papers themselves.
 \nocite{*}
 
-\bibliographystyle{IEEEtran}
-\bibliography{references}
+{
+  \small
+  \bibliographystyle{ieeenat_fullname}
+  \bibliography{references}
+}
 
 \end{document}
