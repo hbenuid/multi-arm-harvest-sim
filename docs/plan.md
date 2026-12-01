@@ -488,20 +488,27 @@ playback, the scheduler and the clip), and so is M2 (M2a safety layer; M2b the
 take-turns planner and two-arm run; M2c the baselines). Each PR description explains in plain
 words what it does, how to run it and what to look at.
 
-The intro/method and draft dates are guesses (the course dates aren't known).
+**Deadline: the final paper is due Dec 10** (confirmed by the user 2026-12-01; there is no
+draft or peer-review step). The schedule from M3 on was compressed the same day: the
+sweep running now is the results set, the stretch work and a second sweep are cut, and a
+rerun happens only for a bug, starting by Dec 6 at the latest (it takes ~13 h).
 
 | # | Target | Milestone | Done when |
 |---|---|---|---|
-| M0 | Nov 27 | **Setup**: environment, library checks, paper skeleton, this plan | Tests pass, paper builds |
-| M1 | Nov 30 | **One arm harvests a moving wall**: row generator, vehicle + arm scene, IK checked against MuJoCo, collision checks (M1a); pick windows (M1b); trip planning (RRT-Connect + TOPP-RA), playback with suction and random pulls, a single-arm scheduler that picks the apple whose window closes soonest (M1c) | A clip of one arm picking apples from a moving wall; pick windows plotted for one row |
-| M2 | Dec 3 | **Two arms take turns**, in three PRs: the arm-to-arm check on timed motions, commitments, per-arm drop spots and parking poses (M2a); the take-turns planner, the two-arm run and a clip (M2b); the baselines in two PRs, fixed zones, interlock and wait outside the shared zone (M2c-1), then obstacle-blind and stop-and-go (M2c-2; may slip to Dec 4). Intro + method section due (guess). | A clip of two arms sharing the overlap without contact; all baselines run |
-| M3 | Dec 7 | **Experiments v1**: parallel runner, metrics (middle of the row; 95% speed read off the speed curve), a pilot on long rows to choose the stretch, row length and speeds, first plots | Plots from a small sweep |
-| M4 | Dec 10 | **Draft for peer review**: full sweep v1, results figures, a clip per method | The draft has real results |
-| M5 | Dec 14 | **Stretch**: path choices, then full rerouting if there's time (3 arms moved before M3) | Whatever is done is in the results |
-| M6 | Dec 17 | **Final**: reviewer fixes, final sweep, one command regenerates every figure, README | Final paper and code submitted |
+| M0 | Nov 27 | **Setup**: environment, library checks, paper skeleton, this plan | Tests pass, paper builds (done) |
+| M1 | Nov 30 | **One arm harvests a moving wall**: row generator, vehicle + arm scene, IK checked against MuJoCo, collision checks (M1a); pick windows (M1b); trip planning (RRT-Connect + TOPP-RA), playback with suction and random pulls, a single-arm scheduler that picks the apple whose window closes soonest (M1c) | A clip of one arm picking apples from a moving wall; pick windows plotted for one row (done) |
+| M2 | Dec 1 | **Arms coordinate**: arm-to-arm check, take turns, the baselines, three arms, the joint schedule and its tuning (PRs #10-#16) | All methods run safely (done) |
+| M3a | Dec 1 | **Experiment machinery**: middle-of-row metrics, the pilot, the runner, two planner speed-ups (PR #17) | The sweep runs (done; sweep started Dec 1 evening, ~13 h) |
+| M3b | Dec 2 | **Results**: check every record as the sweep lands (the first within 1-2 h, since a rerun costs ~13 h), first plots and tables | Every method's apples/min against speed, the 95% speeds, stop-and-go, side sweeps |
+| M4 | Dec 3 | **Final figures** and a clip per method | Figures in paper/figures/, one script makes them all |
+| M5 | Dec 3-8 | **Writing** (the user); the agent makes figures and tables, checks the method section against the code, gives reviewer-style feedback | A complete paper |
+| M6 | Dec 9 | **Buffer**: final read, README, one command regenerates every figure | Ready to submit |
+| -- | Dec 10 | **Submit** | |
 
-**If behind, cut in this order:** full rerouting → path choices → the 3-arm sweep → the
-arm-spacing sweep → fewer rows per setting.
+Cut (2026-12-01): path choices and full rerouting (the old stretch milestone) and the second
+sweep. **If time runs short, cut in this order:** the side sweeps (from the paper; they
+are the last part of the sweep) → the clip per method (one clip of the joint schedule
+instead) → fewer speeds in the figures.
 
 ## Code layout (planned)
 
