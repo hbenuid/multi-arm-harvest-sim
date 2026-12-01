@@ -429,6 +429,32 @@ on the 10 m rows of the sweep the gain should be larger (2.6x per row-free check
 The IK along the apple's path and TOPP-RA were left alone: faster versions would change
 results slightly, and the gain already beats the 1.3x aimed for.
 
+**Second round (2026-12-01)**, after a profile of four methods on a 10 m row with every arm
+busy (by a second session): timing with TOPP-RA ~25% of the time, following the apple with
+IK ~20%, collision checks 18-31%, arm to arm 7-18%. The user asked for more speed and said
+results need not stay identical, only the planning must be right:
+
+- **TOPP-RA specialized to box limits** (`topp.py`): toppra solves a small linear program at
+  every grid point through a general interface; with only joint velocity and acceleration
+  limits each has a closed form. The same grid and the same discretization (limits at both
+  ends of each interval), so the same timings: 3.0 ms per path against 10.4 ms on 600 paths
+  recorded from a run, durations equal to four decimals, within the limits. A compiled
+  version (numba) would reach 1.3 ms but needs a new dependency; not worth it. Using fewer
+  grid points with toppra instead was tried and rejected: up to 16-57% over the
+  acceleration limit between grid points.
+- **One-branch IK** for following the apple (`ArmKinematics.ik_branch`, plain floats):
+  exactly `ik`'s answer (tested on 48,000 cases), about 2.5x faster.
+- **The replay against the row** computes every sample at once, and hot checks skip the
+  general bookkeeping (`CollisionChecker.arm_in_collision`).
+- **Arm-to-arm pairs cached**; scalars clipped without numpy.
+- **The apples are left out of the collision model** (display only, but 300 bodies
+  recomputed at every check on a 10 m row); they are added last, so every other index stays.
+
+Measured: on a 10 m row (main row 100, 5 cm/s) this round alone made runs 1.87x faster
+(fixed zones, 810 to 433 s) and 1.89x (joint schedule, 1251 to 661 s), picking the same
+apples; five short fixed runs gave the same apples picked and the same finishing times as
+the original code, 2.0-2.8x faster with both rounds.
+
 Long experiments run from a frozen copy of the last commit (`run_experiment.py
 --snapshot`, a git worktree in .cache/sweeps/), and every run checks that the code it
 loaded is the code the experiment started with, so editing during a sweep cannot mix
@@ -513,6 +539,6 @@ All of these (except our own planner) are checked by `tests/test_environment.py`
 | UR5e model | MuJoCo Menagerie, copied into `assets/` |
 | Inverse kinematics | `ur-analytic-ik` (closed form, all 8 solutions) |
 | Path planning | Our own RRT-Connect (`rrt.py`); OMPL was dropped, see "Path planner" above |
-| Motion timing | TOPP-RA |
+| Motion timing | The TOPP-RA algorithm in our own form for box limits (`topp.py`, 2026-12-01: ~3x faster, the same timings); the toppra library is the reference its tests compare against |
 | Video | imageio + ffmpeg |
 | Tests | pytest, Hypothesis |

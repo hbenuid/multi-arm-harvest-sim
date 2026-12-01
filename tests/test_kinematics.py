@@ -264,3 +264,29 @@ def test_nearest_copy_is_the_same_posture_taken_the_short_way_round():
                 other = near[j] + 2 * np.pi * k
                 if JOINT_LOWER[j] <= other <= JOINT_UPPER[j]:
                     assert abs(near[j] - ref[j]) <= abs(other - ref[j]) + 1e-12
+
+
+def test_the_one_branch_ik_answers_exactly_as_the_full_ik():
+    # Following a moving apple asks ik_branch for one branch at every 4 ms sample; it must
+    # give exactly what filtering ik() gives, or None when that does.
+    from harvest.trips import DEFAULT_MARGIN
+
+    kin = ArmKinematics(tool_length=0.15)
+    rng = np.random.default_rng(5)
+    found = 0
+    for _ in range(3000):
+        q = rng.uniform(-np.pi, np.pi, 6)
+        target = kin.fk(q)
+        target[:3, 3] += rng.normal(0, 0.05, 3) * (rng.random() < 0.3)  # some out of reach
+        q_ref = q + rng.normal(0, 0.5, 6) + 2 * np.pi * rng.integers(-1, 2, 6)
+        for branch in range(8):
+            for margin in (DEFAULT_MARGIN, SingularityMargin(0.0, 0.0, 0.0)):
+                every = kin.ik(target, q_ref=q_ref, margin=margin)
+                full = [s.q for s in every if s.branch == branch]
+                lean = kin.ik_branch(target, branch, q_ref, margin)
+                if not full:
+                    assert lean is None
+                else:
+                    np.testing.assert_array_equal(lean, full[0])
+                    found += 1
+    assert found > 10000

@@ -197,22 +197,32 @@ def test_offscreen_render_of_the_scene(scene):
 
 
 def test_the_collision_model_keeps_every_index_and_every_answer(scene):
-    # Checkers copy a model without the display meshes (to save memory): every geom,
-    # body and joint must keep its index, and collision answers must not change.
+    # Checkers copy a model without the display meshes (to save memory) or the apples
+    # (display only, and slow to recompute): every other geom, body and joint must keep its
+    # index, and collision answers must not change.
     import dataclasses
 
     from harvest.collision import CollisionChecker
     from harvest.kinematics import JOINT_LOWER, JOINT_UPPER
 
     full, light = scene.model, scene.collision_model
+    n_apples = scene.row.n_apples
     assert light.nbuffer < full.nbuffer / 10
     assert (light.ngeom, light.nbody, light.njnt, light.nq) == (
-        full.ngeom,
-        full.nbody,
+        full.ngeom - n_apples,
+        full.nbody - n_apples,
         full.njnt,
         full.nq,
     )
-    for g in range(full.ngeom):
+    # What is left out is exactly the apples, which come last and collide with nothing.
+    assert [full.body(b).name for b in range(light.nbody, full.nbody)] == [
+        f"apple{i}" for i in range(n_apples)
+    ]
+    assert not full.geom_contype[light.ngeom :].any()
+    assert not full.geom_conaffinity[light.ngeom :].any()
+    for b in range(light.nbody):
+        assert light.body(b).name == full.body(b).name
+    for g in range(light.ngeom):
         assert light.geom(g).name == full.geom(g).name
         if full.geom_type[g] != mujoco.mjtGeom.mjGEOM_MESH:
             assert light.geom_type[g] == full.geom_type[g]

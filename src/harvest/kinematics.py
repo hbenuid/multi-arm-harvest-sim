@@ -22,6 +22,7 @@ pull that tracks a moving apple must stay in one branch.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
@@ -37,6 +38,10 @@ UR5E_DH = {"d1": 0.1625, "a2": -0.425, "a3": -0.3922, "d4": 0.1333, "d5": 0.0997
 JOINT_LOWER = np.array([-6.28319, -6.28319, -3.1415, -6.28319, -6.28319, -6.28319])
 JOINT_UPPER = -JOINT_LOWER
 _WRAPPABLE = np.array([True, True, False, True, True, True])  # joints with a 2*pi choice
+# The same, as Python floats, for ArmKinematics.ik_branch.
+_LOWER, _UPPER, _WRAP = JOINT_LOWER.tolist(), JOINT_UPPER.tolist(), _WRAPPABLE.tolist()
+_TWO_PI = 2 * math.pi
+_D4 = UR5E_DH["d4"]
 
 # Approach directions for the suction cup. "straight" pushes straight into the wall (+y);
 # the others tilt it by APPROACH_TILT so the cup points up, down, forward (+x, the driving
@@ -197,6 +202,43 @@ class ArmKinematics:
             keep &= np.abs(np.sin(q[:, 2])) >= margin.elbow
         order = np.argsort(branches, kind="stable")
         return [IKSolution(q=q[i], branch=int(branches[i])) for i in order if keep[i]]
+
+    def ik_branch(
+        self, tcp_pose: np.ndarray, branch: int, q_ref, margin: SingularityMargin
+    ) -> np.ndarray | None:
+        """The solution in one branch, as `ik(tcp_pose, q_ref, margin)` would give it (its
+        first in that branch), or None: following a moving apple asks for one branch at
+        every 4 ms sample, so the rest is skipped. The same arithmetic in plain Python
+        floats (tests/test_kinematics.py checks it against `ik`)."""
+        flange = np.ascontiguousarray(tcp_pose @ self._tcp_to_flange)
+        raw = ur5e.inverse_kinematics(flange)
+        if not raw:
+            return None
+        wx, wy = wrist_center(flange)[:2].tolist()
+        if math.hypot(wx, wy) < _D4 + margin.shoulder:
+            return None
+        heading = math.atan2(wx, -wy)
+        ref = q_ref.tolist() if isinstance(q_ref, np.ndarray) else [float(a) for a in q_ref]
+        for solution in raw:
+            q = solution.tolist()
+            shoulder = ((q[0] - heading + math.pi) % _TWO_PI - math.pi) >= 0
+            if 4 * shoulder + 2 * (q[2] >= 0) + (math.sin(q[4]) >= 0) != branch:
+                continue
+            out = []
+            for j in range(6):
+                a = (q[j] + math.pi) % _TWO_PI - math.pi  # wrap_angle
+                if _WRAP[j]:  # nearest_equivalent
+                    a = ref[j] + ((a - ref[j] + math.pi) % _TWO_PI - math.pi)
+                    if a > _UPPER[j]:
+                        a -= _TWO_PI
+                    if a < _LOWER[j]:
+                        a += _TWO_PI
+                out.append(a)
+            if all(_LOWER[j] <= out[j] <= _UPPER[j] for j in range(6)) and (
+                abs(math.sin(out[4])) >= margin.wrist and abs(math.sin(out[2])) >= margin.elbow
+            ):
+                return np.array(out)
+        return None
 
 
 def nearest_copy(q, q_ref) -> np.ndarray:

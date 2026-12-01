@@ -157,6 +157,16 @@ class CollisionChecker:
         self._collide()
         return self.data.ncon > 0
 
+    def arm_in_collision(self, vehicle_x: float, arm: int, q) -> bool:
+        """in_collision for one arm's joints at one vehicle position, without the general
+        bookkeeping: the call planning and replays make millions of times."""
+        qpos = self.data.qpos
+        qpos[self.scene.vehicle_qadr] = vehicle_x
+        qpos[self.scene.arm_qadr[arm]] = q
+        mujoco.mj_kinematics(self.model, self.data)
+        mujoco.mj_collision(self.model, self.data)
+        return self.data.ncon > 0
+
     def unsafe_with_and_without_obstacles(
         self, vehicle_x: float | None = None, arm_q: Mapping[int, np.ndarray] = {}
     ) -> tuple[bool, bool]:
@@ -384,6 +394,7 @@ class ArmGapChecker:
         self.strict = strict
         self.clearance = scene.layout.clearance if strict else scene.layout.planning_clearance
         self.carried: dict[int, float | None] = {arm: None for arm in self.arms}
+        self._pair_arrays: dict = {}  # (arms, involving, which carry) -> pairs, as an array
         self.levers = {arm: lever_bounds(scene, arm) for arm in self.arms}
         self._fromto = np.zeros(6)
         self._names = [
@@ -444,13 +455,16 @@ class ArmGapChecker:
         best, pair = 10.0, (-1, -1)
         # Only the arms whose postures were given: any other arm is wherever an earlier
         # query left it, so measuring it would answer a question nobody asked.
-        pairs = self.pairs(arm_q.keys() if arm_q else None, involving)
-        if not pairs:
+        among = tuple(sorted(arm_q)) if arm_q else None
+        key = (among, involving, tuple(self.carried[a] is not None for a in self.arms))
+        p = self._pair_arrays.get(key)
+        if p is None:  # the same few sets of pairs come up again and again
+            p = self._pair_arrays[key] = np.array(self.pairs(among, involving), dtype=int)
+        if not len(p):
             return best, "", ""
         # A cheap first pass: two parts cannot be closer than their bounding spheres. Pairs
         # are measured from the smallest such bound up, and the rest skipped once no bound
         # is below the best gap found: the answer is still exact.
-        p = np.array(pairs)
         centers, radii = self.data.geom_xpos, self.model.geom_rbound
         bound = (
             np.linalg.norm(centers[p[:, 0]] - centers[p[:, 1]], axis=1)

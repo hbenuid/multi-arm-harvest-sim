@@ -384,15 +384,6 @@ def build_scene(
                 conaffinity=0,
                 margin=clearance,
             )
-        for i, (center, radius) in enumerate(zip(row.apples, row.apple_radii, strict=True)):
-            apple = world.add_body(name=f"apple{i}", mocap=True, pos=center)
-            apple.add_geom(
-                type=mujoco.mjtGeom.mjGEOM_SPHERE,
-                size=[radius, 0, 0],
-                rgba=[0.78, 0.08, 0.08, 1],
-                contype=0,
-                conaffinity=0,
-            )
 
     # ---- the vehicle
     vehicle = world.add_body(name="vehicle")
@@ -475,6 +466,19 @@ def build_scene(
         # the frame itself the ur_analytic_ik base frame (see kinematics.py).
         frame.attach_body(_ur5e_spec(layout.tool, clearance).body("base"), f"arm{arm}/", "")
 
+    # ---- the apples, for display only (they collide with nothing). Added last, so the
+    # collision model can leave them out and every other index stays the same.
+    if row is not None:
+        for i, (center, radius) in enumerate(zip(row.apples, row.apple_radii, strict=True)):
+            apple = world.add_body(name=f"apple{i}", mocap=True, pos=center)
+            apple.add_geom(
+                type=mujoco.mjtGeom.mjGEOM_SPHERE,
+                size=[radius, 0, 0],
+                rgba=[0.78, 0.08, 0.08, 1],
+                contype=0,
+                conaffinity=0,
+            )
+
     model = spec.compile()
     scene = _index(model, layout, row, arms)
     scene.collision_model = _collision_model(spec)
@@ -482,13 +486,16 @@ def build_scene(
 
 
 def _collision_model(spec: mujoco.MjSpec) -> mujoco.MjModel:
-    """The same model without the arms' display meshes, for collision checkers.
+    """The same model without the arms' display meshes or the apples, for collision
+    checkers.
 
     Each checker works on its own copy of the model, and the UR5e's display meshes are
     almost all of it (about 60 MB of a 64 MB model with a 2 m row). Collisions only involve
-    primitive shapes, so the mesh geoms become tiny spheres that collide with nothing:
-    every geom, body and joint keeps its index, and collision answers do not change
-    (tests/test_scene.py checks both).
+    primitive shapes, so the mesh geoms become tiny spheres that collide with nothing. The
+    apples collide with nothing either, but each is a body MuJoCo would recompute at every
+    check (300 on a 10 m row), so they are left out: they come last, so every other geom,
+    body and joint keeps its index, and collision answers do not change (tests/test_scene.py
+    checks both).
     """
     for geom in spec.geoms:
         if geom.type == mujoco.mjtGeom.mjGEOM_MESH:
@@ -499,6 +506,10 @@ def _collision_model(spec: mujoco.MjSpec) -> mujoco.MjModel:
             geom.meshname = ""
     for mesh in list(spec.meshes):
         spec.delete(mesh)
+    for body in [b for b in spec.bodies if b.name.startswith("apple")]:
+        if any(g.contype or g.conaffinity for g in body.geoms):
+            raise ValueError(f"{body.name} takes part in collisions")
+        spec.delete(body)
     return spec.compile()
 
 

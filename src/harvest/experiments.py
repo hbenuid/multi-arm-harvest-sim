@@ -267,9 +267,9 @@ def pending(jobs, out_dir: Path, rerun_stale: bool = False) -> list[Job]:
 
 # How many times slower than real time a run goes in the middle of a long row with ~20
 # runs at once, measured by the pilot (2026-12-01): joint schedule 19, fixed zones 9.5,
-# stop-and-go 2.7; the others are guesses between the two. The planner speed-up after the
-# pilot made runs 1.4-1.6x faster on short rows, more on long ones: divided by 1.6 here.
-SPEED_UP = 1.6
+# stop-and-go 2.7; the others are guesses between the two. Two planner speed-ups followed
+# (docs/plan.md): about 1.6x, then 1.9x measured on a 10 m row: divided by 3 here.
+SPEED_UP = 3.0
 SLOWDOWN = {
     "joint schedule": 19.0 / SPEED_UP,
     "take turns": 12.0 / SPEED_UP,
