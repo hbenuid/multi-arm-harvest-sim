@@ -41,7 +41,14 @@ FRUIT_HEIGHTS = tuple(np.round(np.linspace(0.9, 2.1, 7), 3))  # across the fruit
 APPLE_DEPTH = -0.05  # apple centres lie 0-10 cm in front of the wall plane
 # How the arms share the wall. "obstacle blind" is ours, planned as if there were no
 # branches (sim.py runs it).
-METHODS = ("take turns", "fixed zones", "interlock", "wait outside", "obstacle blind")
+METHODS = (
+    "take turns",
+    "joint schedule",
+    "fixed zones",
+    "interlock",
+    "wait outside",
+    "obstacle blind",
+)
 
 
 @dataclass(frozen=True)

@@ -230,6 +230,43 @@ rows; a small gain may be real.
   share a stretch of wall if one works high and the other low.
 - Defaults are unchanged; switching to the height split is the user's call.
 
+### Joint schedule: choosing every free arm's next trip together (2026-11-30, fifth round)
+
+The user saw the arms mostly taking turns ("might as well use one arm"). Measured on a 2.5 m
+row: while all three arms have apples, all three work only about a quarter of the time,
+and three arms pick 10.9 apples/min against 6.4 for one arm alone (1.7x, not 3x). The
+literature's answer for overlapping workspaces is to assign fruit to all arms together so
+that they work apart (Lu 2026, Liu 2026, Zhu & Vougioukas). Decided with the user:
+
+| Choice | Decision |
+|---|---|
+| Method | A new method, **joint schedule**, beside take turns (both ours) |
+| Horizon | The next trip of every arm that has not set off: free arms, and arms whose next trip is planned but not started (those may be planned again; motion under way never changes) |
+| Goal | Most picks: the most arms with a trip, then the earliest landings in sum |
+| Planner time | 0.3 s per arm planned |
+| Joint motion (option 3) | Afterwards, a combined RRT over two arms' joints for clashes the schedule cannot avoid |
+
+How (`planners/joint.py`, `_Harvest._joint_decision`): when an arm comes free, each joining
+arm's options are planned on its own around the arms under way: a trip to each of its best
+apples, the trip it has, or nothing new (only if standing where its trip was cut off is
+clear). One option per arm is chosen; pairs are checked with the timed arm-to-arm check,
+except pairs of commitments that stay as they were (already checked when made; an early
+way back is only checked against the true clearance). An arm left without a trip then
+decides alone around everything committed, as in take turns.
+
+Six rows (three of them never used for tuning) x two draws, 840 reachable:
+
+| Method | Picked | Apples/min | Two or more arms working | All three working |
+|---|---|---|---|---|
+| Take turns | 635 | 10.7 | 43% of the run | 10% |
+| Joint schedule | **677** | **11.4** | 47% | 13% |
+
++3.5 apples per row (spread 2.5), better in 10 of 12 runs (the two others -1 each), and the
+same on the fresh rows (+3.8). The first coordination change this session to help clearly.
+
+Planning together also got a safety fix: an arm whose trip was taken back must get a new
+one, since standing where its trip was cut off had not been checked against the others.
+
 ## Metrics
 
 - **Headline:** apples picked per minute against vehicle speed, for every method;

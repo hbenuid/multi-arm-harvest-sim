@@ -311,6 +311,11 @@ class Reservations:
                 first = Clash(arm, t)
         return first
 
+    def pair_clear(self, a: Timeline, b: Timeline, t_from: float) -> bool:
+        """Whether two arms' timelines (not necessarily committed) stay the planning
+        clearance apart from t_from on."""
+        return first_clash(self._checkers[False], a, b, t_from, max_dip=self.max_dip) is None
+
     def clash_of(self, arm: int, segments: Iterable[Segment], strict: bool = False):
         """Where a plan appended to the arm's commitments would first clash, or None."""
         current = self.timelines[arm]
