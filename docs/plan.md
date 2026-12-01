@@ -550,7 +550,7 @@ scripts/            run experiments, make figures, render clips (render_scene.py
                     run_experiment.py: a named experiment in parallel, resumable;
                     pilot_report.py: what the pilot says about rows, stretch and speeds)
 tests/              tests for every module
-paper/              LaTeX (IEEE conference format)
+paper/              LaTeX (CVPR template, camera-ready; at most 8 pages with references)
 ```
 
 ## Libraries
