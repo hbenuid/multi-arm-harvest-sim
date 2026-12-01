@@ -429,7 +429,7 @@ scripts/            run experiments, make figures, render clips (render_scene.py
                     run_harvest.py: one, two or three arms harvest a row, with a clip;
                     watch_run.py: the same, replayed in MuJoCo's interactive viewer)
 tests/              tests for every module
-paper/              LaTeX (IEEE conference format)
+paper/              LaTeX (CVPR template, camera-ready; at most 8 pages with references)
 ```
 
 ## Libraries
