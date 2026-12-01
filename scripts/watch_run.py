@@ -3,15 +3,17 @@
     uv run python scripts/watch_run.py                      # 3 arms, 1 m of dense row
     uv run python scripts/watch_run.py --arms 2 --method interlock
     uv run python scripts/watch_run.py --vehicle "stop and go" --speedup 8
-    uv run python scripts/watch_run.py --variant "height split"
+    uv run python scripts/watch_run.py --variant "before tuning"
 
 The run is computed first (minutes, for dense rows), then played back in a loop at
 `--speedup` times real time, the camera following the vehicle. In the window: drag to
 orbit, scroll to zoom, space to pause the viewer, close it to quit. The finished run is
-cached in results/, so the same settings open at once the next time.
+cached in results/ (the file name carries a fingerprint of every setting), so the same
+settings open at once the next time.
 """
 
 import argparse
+import hashlib
 import pickle
 import time
 
@@ -25,11 +27,15 @@ from harvest.scene import HarvesterLayout, build_scene
 from harvest.sim import RunSettings, run_harvest
 from harvest.windows import compute_windows
 
-# Planner variants tried on 2026-11-30 (docs/plan.md, "Keeping every arm busy").
+# Planner variants tried on 2026-11-30 (docs/plan.md, "Keeping every arm busy"), written
+# against today's defaults (tuned 2026-12-01: height split, 5 apples, 15 trip plans).
+BEFORE_TUNING = dict(
+    max_apples=3, max_trip_plans=10, spread_radius=0.3, spread_penalty=5.0, spread_height=None
+)
 VARIANTS = {
     "today": {},
-    "height split": dict(spread_radius=0.45, spread_penalty=15.0, spread_height=0.3),
-    "bigger nudge": dict(spread_radius=0.45, spread_penalty=15.0),
+    "before tuning": BEFORE_TUNING,
+    "bigger nudge": dict(spread_height=None),  # 45 cm, 15 s, at any height
     "plan together": dict(plan_together=True),
     "detours": dict(detour_tries=2),
 }
@@ -48,11 +54,17 @@ def main():
     parser.add_argument("--variant", default="today", choices=list(VARIANTS))
     args = parser.parse_args()
 
+    settings = RunSettings(
+        speed=args.speed,
+        seed=args.seed,
+        method=args.method,
+        vehicle=args.vehicle,
+        **VARIANTS[args.variant],
+    )
+    fingerprint = hashlib.sha1(repr(settings).encode()).hexdigest()[:8]
     name = (
         f"watch_{args.arms}arms_{args.method}_{args.vehicle}_{args.branches}"
-        f"_seed{args.seed}_{args.length}m_{args.speed}"
-        + ("" if args.variant == "today" else f"_{args.variant}")
-        + ".pkl"
+        f"_seed{args.seed}_{args.length}m_{args.speed}_{args.variant}_{fingerprint}.pkl"
     ).replace(" ", "-")
     cache = RESULTS_DIR / name
     if cache.exists():
@@ -66,13 +78,6 @@ def main():
         windows = compute_windows(scene)
         print("planning and running the harvest (this takes a few minutes) ...", flush=True)
         clock = time.perf_counter()
-        settings = RunSettings(
-            speed=args.speed,
-            seed=args.seed,
-            method=args.method,
-            vehicle=args.vehicle,
-            **VARIANTS[args.variant],
-        )
         result = run_harvest(scene, windows, settings)
         print(f"done in {time.perf_counter() - clock:.0f} s", flush=True)
         try:

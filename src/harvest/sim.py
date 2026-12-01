@@ -98,10 +98,11 @@ class RunSettings:
     lead: float = 0.3  # the run starts this far before the first window opens (m)
     # The arm lets go this far (plus its slowest retreat) before a window closes (m).
     window_margin: float = 0.02
-    max_apples: int = 3  # apples tried per decision
+    # Tuned 2026-12-01 (was 3 and 10), the same for every method; see docs/plan.md.
+    max_apples: int = 5  # apples tried per decision
     delay_step: float = 0.1  # waits for another arm come in steps of this (s)
     max_replans: int = 4  # a trip is planned again at most this often after a wait
-    max_trip_plans: int = 10  # trips planned per decision, at most (a fixed number of tries)
+    max_trip_plans: int = 15  # trips planned per decision, at most (a fixed number of tries)
     retry_after: float = 0.5  # an arm with nothing to do looks again this much later (s)
     # An arm whose trips all clash with other arms looks again when another arm's
     # commitments change, when a new apple or window comes, or after this long (s).
@@ -109,9 +110,11 @@ class RunSettings:
     early_exit_gain: float = 0.1  # leave early only if it saves at least this much (s)
     # Spread out: an apple within spread_radius (along the row) of another arm's current
     # apple ranks as if its deadline came spread_penalty seconds later, so the arms tend to
-    # work different stretches at once instead of queuing (decided 2026-11-30).
-    spread_radius: float = 0.3  # m
-    spread_penalty: float = 5.0  # s (0: off)
+    # work different stretches at once instead of queuing (decided 2026-11-30). Together
+    # with spread_height this is the "height split" (tuned 2026-12-01, was 0.3 m, 5 s and
+    # any height; the same for every method).
+    spread_radius: float = 0.45  # m
+    spread_penalty: float = 15.0  # s (0: off)
     # Stronger ways to keep neighbours apart (experiment, 2026-11-30):
     # "nudge" (the above), "keep out" (an apple within spread_radius of another arm's
     # current apple is not tried at all), or "no crossing" (nor an apple the arm would
@@ -121,7 +124,7 @@ class RunSettings:
     spread_rule: str = "nudge"
     spread_urgent: float = 10.0  # s
     # Nudge only apples also within this height of the other arm's apple (None: any).
-    spread_height: float | None = None  # m
+    spread_height: float | None = 0.3  # m
     # Every way back ends at the parking spot, unless the next trip is ready in time.
     park_after_trips: bool = True
     # Plan together (experiment, 2026-11-30): when an arm's trip has to wait for the other
@@ -162,7 +165,11 @@ class PickRecord:
     t_depart: float = 0.0  # when the arm set off on this trip
     t_leave: float | None = None  # when the arm started backing off
     t_release: float | None = None  # when the apple was dropped over the bin
-    t_hit: float | None = None  # obstacle blind: when the arm touched a branch
+    # Obstacle blind: when the arm stopped (hit, dropped or stopped), and why: "touch" (it
+    # touched a branch) or "other arm" (stopped for the other arm, after that arm's touch).
+    # A "dropped" apple can be either.
+    t_hit: float | None = None
+    stop_cause: str | None = None
 
 
 @dataclass
@@ -1172,6 +1179,7 @@ class _Harvest:
         carrying = record.outcome == "picked" and t_stop >= record.t_detach
         record.outcome = "dropped" if carrying else why
         record.t_hit, record.t_leave, record.t_release = t_stop, t_stop, None
+        record.stop_cause = {"hit": "touch", "stopped": "other arm"}[why]
         self.pulling.discard(arm)
         for token in [k for k, t in self.pending_hits[arm].items() if t >= t_stop - 1e-12]:
             del self.pending_hits[arm][token]  # any hit found further along is void now

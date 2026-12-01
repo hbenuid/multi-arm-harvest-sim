@@ -106,6 +106,7 @@ competing methods, not straw men.
 | Obstacle-blind | Our planner, but it plans as if there were no obstacles. When a trip would touch an obstacle, the arm stops at the moment of contact (like a real arm's protective stop), backs out the way it came and goes home; the pick fails, and the hit and the lost time are recorded. Backing out retraces the path in reverse, at the same pace, to where the trip started; an apple it held is lost, and touches while retracing are not counted again (decided 2026-11-29). How (M2c-2): its plans (windows, transits, way back) ignore the row; each committed motion is replayed against the real row, and the first *touch* of the arm or tool (no clearance) is when it stops. A carried apple brushing a branch is not a touch, as for our planner. Nobody knows about a hit before it happens, so the other arm has planned around where this one was going to be: if its motion would now come too close to the stopped arm, it stops too, just before, and backs out the same way (its pick fails as well), as a cell's safety system would. An idle arm in the way parks. A trip already committed to follow (planned during the way back) is called off, and its apple is open again. Parking moves are checked against the real row in every method: they are rare, both their ends are out of the branches' reach, and a blind park has no pick to fail. | The no-branch assumption of Zhu & Vougioukas 2026 |
 | Stop-and-go | The vehicle stops, the arms pick everything in reach, then it moves on. Each step is sized so the stops together cover the wall the arms can reach, with no gaps: the shortest stretch both arms cover together at any fruit height, 2.19 m for the default layout (computed from the layout, without branches); it drives 0.3 m/s between stops, easing in and out at 0.3 m/s² (decided 2026-11-29). The arms wait over the bin while it drives. How (M2c-2): the first stop puts the first apple at the front edge of the covered stretch; at each stop the arms plan as usual with the vehicle parked (windows open at the stop never close), and the vehicle drives on once both arms are done and back over the bin. Its speed is the distance from the first to the last stop over the whole time. It is a vehicle mode that works with any coordination method; the main comparison uses ours. | Liu 2026 (0.8 m steps); "move-stop-harvest" noted in Zhang 2025 |
 | **Ours (take turns)** | Obstacle-aware windows plus timing coordination of the arms and the shared bin; either arm may take any apple | — |
+| **Ours (joint schedule)** | Take turns, but the next trips of all arms that have not set off are chosen together, so that they work apart (see below) | Lu 2026, Liu 2026, Zhu & Vougioukas 2026 (assigning fruit to all arms together) |
 | Path choices (stretch) | Ours, plus 2–3 alternative paths per apple | — |
 | Full rerouting (stretch) | Arms weave around each other | — |
 
@@ -228,7 +229,8 @@ rows; a small gain may be real.
 - Hard rules lose: an arm that may not take the apples near its neighbour mostly sits idle.
 - Soft rules that look at height as well as distance along the row do best; the arms can
   share a stretch of wall if one works high and the other low.
-- Defaults are unchanged; switching to the height split is the user's call.
+- Defaults were unchanged at the time; the height split became the default for every
+  method on 2026-12-01 (see "Tuned settings for every method").
 
 ### Joint schedule: choosing every free arm's next trip together (2026-11-30, fifth round)
 
@@ -267,7 +269,7 @@ same on the fresh rows (+3.8). The first coordination change this session to hel
 Planning together also got a safety fix: an arm whose trip was taken back must get a new
 one, since standing where its trip was cut off had not been checked against the others.
 
-### Joint schedule, iterating (2026-11-30, sixth round; INTERRUPTED, see "Where we left off")
+### Joint schedule, iterating (2026-11-30, sixth round; finished 2026-12-01)
 
 Paired against the joint schedule (JS) on rows 1-6 x two draws (results/together/js_variants.*):
 
@@ -281,9 +283,19 @@ Paired against the joint schedule (JS) on rows 1-6 x two draws (results/together
 - Fairness check (results/together/turns_tuned.*): take turns with the same height split and
   5 apples gains +2.7 per row; JS + height split + 5 apples still beats it by +4.9 per row
   (11 of 11 better). The gain is the joint schedule's, not only the extra options.
-- Fresh rows 7-9 (never used for tuning; results/together/fresh_confirm.*, 18 of 24 runs):
-  take turns 59/59/52/59/52/56, JS 64/62/56/59/54/56; JS + height split + 5 apples (4 runs)
-  65/61/61/61 against take turns 59/59/52/56: +6 per row.
+- Fresh rows 7-9 (never used for tuning; results/together/fresh_confirm.* and
+  turns_tuned.*), two draws each, 422 reachable:
+
+  | Variant | Picked | Apples/min | Per row vs take turns |
+  |---|---|---|---|
+  | Take turns | 337 | 11.9 | |
+  | Take turns + height split + 5 apples | 345 | 12.1 | +1.3 (spread 2.3) |
+  | JS | 351 | 12.3 | +2.3 (spread 2.1) |
+  | JS + 5 apples | 368 | 12.9 | +5.2 (spread 4.2) |
+  | **JS + height split + 5 apples** | **377** | **13.3** | **+6.7 (spread 2.9; 6 of 6 better)** |
+
+  Against take turns with the same tuning: +5.3 per row (spread 3.1), better in 6 of 6 (on
+  rows 1-6: +4.9). The gain holds on rows it was not tuned on.
 - Clash cost counter (`trips lost to clashes in joint decisions`): in about half the joint
   decisions a clash between two arms' new trips costs a trip.
 
@@ -296,15 +308,33 @@ could not even both stand at their apples at once. The clashes the joint schedul
 at the apples, where one arm has to come later; that is a timing question the schedule
 already handles. The code was removed (the finding stays here); the clash counter stays.
 
-### Where we left off (2026-11-30, end of session)
+### Tuned settings for every method (decided 2026-12-01)
 
-1. Finish the fresh-row confirmation: rows 7-9 x two draws for "JS + 5 apples" and
-   "JS + height split + 5 apples" (scripts in results/together/scripts/fresh_confirm.py; 6
-   runs missing) and the fairness check for rows 7-9 (turns_tuned.py; 3 runs missing).
-2. If it holds, make JS + height split + 5 apples the joint schedule's settings (a preset or
-   method defaults), keep take turns with today's defaults, and record it in this plan.
-3. Then the user's open choices: merge PR #15 and PR #16 (stacked), and start M3 (question
-   round on the compute budget first). Arm spacing / heights stay in the M3 sweep.
+The height split and the bigger search are now `RunSettings`' defaults, the same for every
+method (ours and the baselines), so no method is compared with weaker settings than
+another: `spread_radius` 0.45 m, `spread_penalty` 15 s, `spread_height` 0.3 m, `max_apples`
+5, `max_trip_plans` 15 (were 0.3 m, 5 s, any height, 3 and 10). Runs made before this date
+(results/together/*) used the old defaults; their scripts pass the variants on top of
+whatever the defaults are, so rerunning them today gives the tuned numbers.
+`scripts/watch_run.py --variant "before tuning"` shows the old settings.
+
+The baselines (fixed zones, interlock, wait outside, obstacle blind) share this trip choice
+and have not been run with the tuned settings yet; M3 is their first run with them.
+
+Obstacle-blind records now say why an arm stopped (`PickRecord.stop_cause`: "touch", or
+"other arm" when it stopped for the other arm after that arm's touch). A "dropped" apple can
+be either; the test that checked every drop for a touch of its own was wrong, and the tuned
+settings produced the first drop caused by the other arm.
+
+### Open questions
+
+- Obstacle blind: when one arm touches a branch, the other arm's trip that is planned but
+  has not set off yet still sets off and is stopped part-way if it would meet the arm
+  backing out (seen once: planned before the touch at 40.6 s, set off at 45.0 s, stopped at
+  51.2 s, apple lost). A real cell would plan that trip again. Fixing it changes a baseline
+  (it would pick a little more); the user's call.
+- Next: M3 (question round on the compute budget first). Arm spacing / heights stay in the
+  M3 sweep.
 
 ## Metrics
 

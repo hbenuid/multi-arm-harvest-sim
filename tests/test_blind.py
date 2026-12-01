@@ -67,12 +67,31 @@ def test_blind_arms_touch_branches_and_lose_picks(run):
     assert s["picked"] < s["reachable"]
 
 
-def test_the_arm_stops_at_its_first_touch_and_not_before(run):
+def test_every_stop_says_why(run):
     for p in run.picks:
-        if p.outcome in ("hit", "dropped") and p.t_hit is not None:
-            # No touch from setting off until the stop, and a touch right at it.
-            assert first_touch(run, p.arm, p.t_depart, p.t_hit - 0.004) is None
+        if p.outcome in FAILED:
+            assert p.stop_cause in ("touch", "other arm") and p.t_hit is not None
+        else:
+            assert p.stop_cause is None and p.t_hit is None
+        if p.outcome == "hit":
+            assert p.stop_cause == "touch"
+        if p.outcome == "stopped":
+            assert p.stop_cause == "other arm"
+
+
+def test_the_arm_stops_at_its_first_touch_and_not_before(run):
+    stops = [p for p in run.picks if p.outcome in FAILED]
+    assert any(p.stop_cause == "touch" for p in stops)
+    for p in stops:
+        # Whatever the cause, no touch from setting off until the stop ...
+        assert first_touch(run, p.arm, p.t_depart, p.t_hit - 0.004) is None
+        if p.stop_cause == "touch":  # ... and its own touch right at it
             assert first_touch(run, p.arm, p.t_hit - 0.004, p.t_hit + 0.004) is not None
+        else:  # ... or the other arm touched a branch first
+            assert any(
+                q.arm != p.arm and q.stop_cause == "touch" and q.t_hit <= p.t_hit + 1e-9
+                for q in stops
+            )
 
 
 def test_a_picked_apple_was_never_touched_on_its_trip(run):
