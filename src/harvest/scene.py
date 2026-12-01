@@ -182,6 +182,19 @@ class Scene:
     camera: dict[str, int] = field(default_factory=dict)
     # The same model without display meshes, same indices: what collision checkers copy.
     collision_model: mujoco.MjModel | None = None
+    _without_row: Scene | None = field(default=None, repr=False, compare=False)
+
+    def without_row(self) -> Scene:
+        """The same vehicle and arms with no row, built once and kept: for checks that never
+        look at the row (travel in the aisle, arm to arm). MuJoCo recomputes every body at
+        every check, so a row's hundreds of branch bodies would only slow those checks down
+        (2.6x on a 10 m row). Its joint and site numbers are this scene's; its geom numbers
+        are not (the row's geoms come first here)."""
+        if self.row is None:
+            return self
+        if self._without_row is None:
+            self._without_row = build_scene(None, self.layout, self.arms)
+        return self._without_row
 
     def mount_pose(self, arm: int, vehicle_x: float) -> np.ndarray:
         """Pose (4x4) of an arm's mount frame in the world when the vehicle is at vehicle_x."""
@@ -371,15 +384,6 @@ def build_scene(
                 conaffinity=0,
                 margin=clearance,
             )
-        for i, (center, radius) in enumerate(zip(row.apples, row.apple_radii, strict=True)):
-            apple = world.add_body(name=f"apple{i}", mocap=True, pos=center)
-            apple.add_geom(
-                type=mujoco.mjtGeom.mjGEOM_SPHERE,
-                size=[radius, 0, 0],
-                rgba=[0.78, 0.08, 0.08, 1],
-                contype=0,
-                conaffinity=0,
-            )
 
     # ---- the vehicle
     vehicle = world.add_body(name="vehicle")
@@ -462,6 +466,19 @@ def build_scene(
         # the frame itself the ur_analytic_ik base frame (see kinematics.py).
         frame.attach_body(_ur5e_spec(layout.tool, clearance).body("base"), f"arm{arm}/", "")
 
+    # ---- the apples, for display only (they collide with nothing). Added last, so the
+    # collision model can leave them out and every other index stays the same.
+    if row is not None:
+        for i, (center, radius) in enumerate(zip(row.apples, row.apple_radii, strict=True)):
+            apple = world.add_body(name=f"apple{i}", mocap=True, pos=center)
+            apple.add_geom(
+                type=mujoco.mjtGeom.mjGEOM_SPHERE,
+                size=[radius, 0, 0],
+                rgba=[0.78, 0.08, 0.08, 1],
+                contype=0,
+                conaffinity=0,
+            )
+
     model = spec.compile()
     scene = _index(model, layout, row, arms)
     scene.collision_model = _collision_model(spec)
@@ -469,13 +486,16 @@ def build_scene(
 
 
 def _collision_model(spec: mujoco.MjSpec) -> mujoco.MjModel:
-    """The same model without the arms' display meshes, for collision checkers.
+    """The same model without the arms' display meshes or the apples, for collision
+    checkers.
 
     Each checker works on its own copy of the model, and the UR5e's display meshes are
     almost all of it (about 60 MB of a 64 MB model with a 2 m row). Collisions only involve
-    primitive shapes, so the mesh geoms become tiny spheres that collide with nothing:
-    every geom, body and joint keeps its index, and collision answers do not change
-    (tests/test_scene.py checks both).
+    primitive shapes, so the mesh geoms become tiny spheres that collide with nothing. The
+    apples collide with nothing either, but each is a body MuJoCo would recompute at every
+    check (300 on a 10 m row), so they are left out: they come last, so every other geom,
+    body and joint keeps its index, and collision answers do not change (tests/test_scene.py
+    checks both).
     """
     for geom in spec.geoms:
         if geom.type == mujoco.mjtGeom.mjGEOM_MESH:
@@ -486,6 +506,10 @@ def _collision_model(spec: mujoco.MjSpec) -> mujoco.MjModel:
             geom.meshname = ""
     for mesh in list(spec.meshes):
         spec.delete(mesh)
+    for body in [b for b in spec.bodies if b.name.startswith("apple")]:
+        if any(g.contype or g.conaffinity for g in body.geoms):
+            raise ValueError(f"{body.name} takes part in collisions")
+        spec.delete(body)
     return spec.compile()
 
 

@@ -109,6 +109,14 @@ def test_three_arms_pick_and_stay_safe(run):
         assert first_row_contact(result, a) is None, (method, a)
 
 
+def test_no_trip_sets_off_before_its_plan_was_ready(run):
+    method, result = run
+    ends = [j.end for j in result.jobs]
+    for p in result.picks:
+        assert p.t_planned is not None and p.t_planned <= p.t_depart + 1e-9, method
+        assert any(abs(e - p.t_planned) < 1e-9 for e in ends), method
+
+
 def test_with_three_arms_no_strip_ever_has_two_cups(run):
     method, result = run
     if method != "interlock":

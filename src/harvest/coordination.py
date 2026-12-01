@@ -160,8 +160,7 @@ def _scan(checker: ArmGapChecker, a: Timeline, b: Timeline, t0: float, t1: float
     """
     if a.arm == b.arm:
         raise ValueError("compare two different arms")
-    scene = checker.scene
-    radii = scene.row.apple_radii if scene.row is not None else None
+    radii = checker.apple_radii  # the checker measures on a scene without the row
 
     # Combined bound on how far the two arms can close in on each other, as a function of
     # time. Both are linear between their own samples, so the sum is linear between the

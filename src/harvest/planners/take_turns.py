@@ -182,7 +182,7 @@ def park_move(kit: ArmKit, q_from, t0: float, trip: TripSettings) -> Segment | N
         checker = kit.planner.checker(False)  # vehicle frame: vehicle, ground, the arm
 
         def valid(q):
-            if checker.in_collision(0.0, {kit.arm: q}):
+            if checker.arm_in_collision(0.0, kit.arm, q):
                 return False
             return wall_side_extent(checker, kit.arm, q) <= kit.idle_limit
 

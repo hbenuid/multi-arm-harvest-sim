@@ -110,3 +110,21 @@ def test_stop_and_go_stays_safe(run):
     for arm in result.arms:
         assert joins_up(result, arm)
         assert first_row_contact(result, arm) is None
+
+
+def test_half_steps_put_the_stops_half_a_covered_stretch_apart(run):
+    result, windows = run
+    half = run_harvest(
+        result.scene, windows, RunSettings(seed=4, vehicle="stop and go", stop_step=0.5)
+    )
+    lo, hi = reach(result.scene.layout).covered_interval()
+    xs = [x for _, x in half.vehicle.stops]
+    np.testing.assert_allclose(np.diff(xs), (hi - lo) / 2)
+    assert xs[0] == pytest.approx(result.vehicle.stops[0][1])  # the same first stop
+    assert len(xs) >= 2 * len(result.vehicle.stops) - 2
+    assert smallest_arm_gap(half) >= LAYOUT.clearance - MAX_DIP
+    for arm in half.arms:
+        assert joins_up(half, arm) and first_row_contact(half, arm) is None
+    for bad in (0.0, 1.5):
+        with pytest.raises(ValueError, match="gap"):
+            run_harvest(result.scene, windows, RunSettings(vehicle="stop and go", stop_step=bad))

@@ -11,20 +11,42 @@ depend on the speed of the computer.
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import lru_cache
 
 import numpy as np
 
 Valid = Callable[[np.ndarray], bool]
 
 
+@lru_cache(maxsize=4096)
+def check_order(n: int) -> tuple[int, ...]:
+    """The points 1..n of an edge cut in n steps, in the order they are checked: the end
+    first (a new node is the likeliest point to be blocked), then the midpoints of ever
+    smaller halves. A blocked edge is found after a few checks instead of after walking
+    to the obstacle from one end; a clear edge still checks every point."""
+    order, spans = [n], [(0, n)]
+    while spans:
+        halves = []
+        for lo, hi in spans:
+            if hi - lo >= 2:
+                mid = (lo + hi) // 2
+                order.append(mid)
+                halves += [(lo, mid), (mid, hi)]
+        spans = halves
+    return tuple(order)
+
+
 def edge_is_valid(a: np.ndarray, b: np.ndarray, valid: Valid, resolution: float) -> bool:
     """Is the straight joint-space segment a -> b valid? Checked every `resolution` radians
-    of the largest joint change; `a` is assumed valid already, `b` is checked."""
+    of the largest joint change (the same points in any order give the same answer; see
+    check_order); `a` is assumed valid already, `b` is checked."""
     n = int(np.ceil(np.max(np.abs(b - a)) / resolution))
-    for k in range(1, n + 1):
+    if n == 0:
+        return valid(b)
+    for k in check_order(n):
         if not valid(a + (b - a) * (k / n)):
             return False
-    return n > 0 or valid(b)
+    return True
 
 
 class _Tree:

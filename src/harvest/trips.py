@@ -27,10 +27,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import numpy as np
-import toppra as ta
-import toppra.algorithm as ta_algo
-import toppra.constraint as ta_constraint
+from scipy.interpolate import CubicSpline
 
+from harvest import topp
 from harvest.collision import CollisionChecker
 from harvest.kinematics import (
     JOINT_LOWER,
@@ -41,8 +40,6 @@ from harvest.kinematics import (
 )
 from harvest.rrt import rrt_connect, shortcut
 from harvest.scene import Scene
-
-ta.setup_logging("WARNING")
 
 UR5E_SPEED = np.pi  # rad/s on every joint (UR5e datasheet: 180 deg/s)
 DEFAULT_MARGIN = SingularityMargin()
@@ -94,8 +91,9 @@ class JointTrajectory:
         return self.end - self.start
 
     def __call__(self, time: float) -> np.ndarray:
-        time = float(np.clip(time, self.t[0], self.t[-1]))
-        k = int(np.clip(np.searchsorted(self.t, time) - 1, 0, len(self.t) - 2))
+        t = self.t
+        time = min(max(float(time), t[0]), t[-1])  # (scalars: no numpy call)
+        k = min(max(int(np.searchsorted(t, time)) - 1, 0), len(t) - 2)
         s = (time - self.t[k]) / (self.t[k + 1] - self.t[k])
         return self.q[k] + s * (self.q[k + 1] - self.q[k])
 
@@ -169,11 +167,12 @@ def time_path(path, limits: MotionLimits, t0: float = 0.0, dt: float = 0.004) ->
     """Fastest timing of a joint-space path within the limits, from rest to rest.
 
     The piecewise-linear path is sampled every 0.05 rad and passed through a cubic spline;
-    TOPP-RA then finds the fastest timing along it. The spline stays within a few
-    millimetres of the straight segments, and the timed result is checked again for
-    collisions by the caller. TOPP-RA keeps the limits only at its grid points; between
-    them the spline's bends can push the acceleration a few percent over, so it times
-    against ACCELERATION_SAFETY of the limit (tests/test_trips.py checks the result).
+    TOPP-RA (topp.py: the algorithm specialized to box limits, ~3x faster than the toppra
+    library with the same result) then finds the fastest timing along it. The spline stays
+    within a few millimetres of the straight segments, and the timed result is checked
+    again for collisions by the caller. TOPP-RA keeps the limits only at its grid points;
+    between them the spline's bends can push the acceleration a few percent over, so it
+    times against ACCELERATION_SAFETY of the limit (tests/test_trips.py checks the result).
     """
     q = _densify(path, 0.05)
     if len(q) < 2 or np.max(np.abs(q[-1] - q[0])) < 1e-9 and len(q) == 2:
@@ -183,23 +182,10 @@ def time_path(path, limits: MotionLimits, t0: float = 0.0, dt: float = 0.004) ->
     q, s = q[keep], s[keep]
     if len(q) < 2:
         return JointTrajectory.hold(q[0], t0, t0 + dt)
-    spline = ta.SplineInterpolator(s / s[-1], q)
-    vmax, amax = limits.vmax, ACCELERATION_SAFETY * limits.amax
-    instance = ta_algo.TOPPRA(
-        [
-            ta_constraint.JointVelocityConstraint(np.column_stack([-vmax, vmax])),
-            ta_constraint.JointAccelerationConstraint(np.column_stack([-amax, amax])),
-        ],
-        spline,
-        parametrizer="ParametrizeConstAccel",
-        gridpoints=np.linspace(0, 1, int(np.clip(12 * len(q), 1000, 5000))),
-    )
-    traj = instance.compute_trajectory()
-    if traj is None:
-        raise RuntimeError("TOPP-RA found no timing for the path")
-    n = max(2, int(np.ceil(traj.duration / dt)) + 1)
-    ts = np.linspace(0, traj.duration, n)
-    samples = traj(ts)
+    spline = CubicSpline(s / s[-1], q, bc_type="not-a-knot")  # as toppra builds it
+    grid = np.linspace(0, 1, int(np.clip(12 * len(q), 1000, 5000)))
+    x, u = topp.time_spline(spline, grid, limits.vmax, ACCELERATION_SAFETY * limits.amax)
+    ts, samples = topp.sample(spline, grid, x, u, dt)
     samples[0], samples[-1] = q[0], q[-1]  # exact endpoints
     return JointTrajectory(ts + t0, samples)
 
@@ -228,7 +214,7 @@ def quintic(p0, v0, p1, v1, duration: float) -> Callable[[float], np.ndarray]:
     c5 = (6 * d - 3 * e * T) / T**5
 
     def position(s: float) -> np.ndarray:
-        s = float(np.clip(s, 0.0, T))
+        s = min(max(float(s), 0.0), T)
         return c0 + c1 * s + c2 * s**2 + c3 * s**3 + c4 * s**4 + c5 * s**5
 
     return position
@@ -236,7 +222,7 @@ def quintic(p0, v0, p1, v1, duration: float) -> Callable[[float], np.ndarray]:
 
 def smooth_step(u: float) -> float:
     """0 -> 1 with zero speed and acceleration at both ends (u clipped to [0, 1])."""
-    u = float(np.clip(u, 0.0, 1.0))
+    u = min(max(float(u), 0.0), 1.0)
     return u**3 * (10 - 15 * u + 6 * u**2)
 
 
@@ -295,12 +281,10 @@ def track_cup(
     q_prev = np.asarray(q_start, float)
     for k, t in enumerate(ts):
         pose = scene.to_mount(arm, vehicle_x(t), cup_pose(t))
-        match = [
-            s for s in scene.kinematics.ik(pose, q_ref=q_prev, margin=margin) if s.branch == branch
-        ]
-        if not match:
+        q = scene.kinematics.ik_branch(pose, branch, q_prev, margin)
+        if q is None:
             return None
-        qs[k] = q_prev = match[0].q
+        qs[k] = q_prev = q
     if not within_limits(ts, qs, limits):
         return None
     return JointTrajectory(ts, qs)
@@ -339,19 +323,25 @@ def first_collision(
     Samples are close enough that no joint moves more than `max_joint_step` radians and the
     vehicle no more than `max_vehicle_step` metres between checks.
     """
+    t, q = traj.t, traj.q
+    # Every sample at once: j/n of the way along each piece of the motion, n large enough
+    # for both steps, and the very end; then only the checks run one by one.
+    x = np.array([vehicle_x(float(ti)) for ti in t])
+    dq = np.max(np.abs(np.diff(q, axis=0)), axis=1)
+    n = np.ceil(np.maximum(dq / max_joint_step, np.abs(np.diff(x)) / max_vehicle_step))
+    n = np.maximum(1, n).astype(int)
+    piece = np.repeat(np.arange(len(n)), n)
+    f = (np.arange(n.sum()) - np.repeat(np.cumsum(n) - n, n)) / n[piece]
+    ts = np.append(t[piece] + (t[piece + 1] - t[piece]) * f, t[-1])
+    qs = np.vstack([q[piece] + f[:, None] * (q[piece + 1] - q[piece]), q[-1:]])
     checker.set_carrying(arm, carrying, carried_radius)
-    for k in range(len(traj.t) - 1):
-        t_a, t_b = traj.t[k], traj.t[k + 1]
-        dq = np.max(np.abs(traj.q[k + 1] - traj.q[k]))
-        dx = abs(vehicle_x(t_b) - vehicle_x(t_a))
-        n = max(1, int(np.ceil(max(dq / max_joint_step, dx / max_vehicle_step))))
-        for j in range(n + (k == len(traj.t) - 2)):
-            t = t_a + (t_b - t_a) * j / n
-            if checker.in_collision(vehicle_x(t), {arm: traj(t)}):
-                checker.set_carrying(arm, False)
-                return float(t)
-    checker.set_carrying(arm, False)
-    return None
+    try:
+        for ti, qi in zip(ts.tolist(), qs, strict=True):
+            if checker.arm_in_collision(vehicle_x(ti), arm, qi):
+                return float(ti)
+        return None
+    finally:
+        checker.set_carrying(arm, False)
 
 
 # ------------------------------------------------------------------ transits
@@ -384,7 +374,10 @@ class TransitPlanner:
         with_row = with_row and not self.blind
         key = (carrying, with_row)
         if key not in self._checkers:
-            self._checkers[key] = CollisionChecker(self.scene, obstacles=with_row, arms=[self.arm])
+            # Travel in the aisle never looks at the row: check it on the scene without one
+            # (the same answers, much faster on long rows; Scene.without_row).
+            scene = self.scene if with_row else self.scene.without_row()
+            self._checkers[key] = CollisionChecker(scene, obstacles=with_row, arms=[self.arm])
         c = self._checkers[key]
         c.set_carrying(self.arm, carrying, radius)
         return c
@@ -403,7 +396,7 @@ class TransitPlanner:
         keep_clear = self.keep_clear
 
         def valid(q):
-            if checker.in_collision(x, {self.arm: q}):
+            if checker.arm_in_collision(x, self.arm, q):
                 return False
             return keep_clear is None or keep_clear(q)
 

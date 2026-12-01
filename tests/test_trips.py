@@ -205,13 +205,13 @@ def test_a_timed_replay_checks_densely(bare):
     traj, _ = sweep(bare)
     checker = CollisionChecker(bare, arms=[0])
     seen = []
-    original = checker.in_collision
+    original = checker.arm_in_collision
 
-    def record(vehicle_x, arm_q):
-        seen.append((vehicle_x, arm_q[0].copy()))
-        return original(vehicle_x, arm_q)
+    def record(vehicle_x, arm, q):
+        seen.append((vehicle_x, np.array(q, copy=True)))
+        return original(vehicle_x, arm, q)
 
-    checker.in_collision = record
+    checker.arm_in_collision = record
 
     def vehicle_x(t):
         return 0.5 * t  # fast vehicle, so the 2 mm rule matters too
