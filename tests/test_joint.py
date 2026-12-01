@@ -169,3 +169,39 @@ def test_what_was_committed_is_always_a_choice(monkeypatch):
     result = h.run()
     assert result.counts["joint decisions"] > 0
     assert smallest_arm_gap(result) >= HarvesterLayout().clearance - MAX_DIP
+
+
+def test_joint_trips_are_rechecked_against_the_true_clearance(monkeypatch):
+    # The pair check passes a joint choice with the planning clearance, stepping through
+    # time from the decision; the commit's re-check steps from where each arm's
+    # commitments end, so near the limit the two could disagree by the MAX_DIP each allows
+    # between samples (a sweep run crashed on that, 2026-12-01). The re-check therefore
+    # uses the true clearance, which the pair check already guarantees with room to spare.
+    from harvest.coordination import Reservations
+
+    scene = build_scene(generate_row(RowConfig(length=0.3), seed=2))
+    settings = RunSettings(speed=0.03, seed=2, method="joint schedule")
+    h = _Harvest(scene, compute_windows(scene), settings, (0, 1))
+    inside, flags = [False], []
+    original_commit, joint = Reservations.commit, h._joint_decision
+
+    def spy(self, arm, segments, strict=False):
+        if inside[0]:
+            flags.append(strict)
+        return original_commit(self, arm, segments, strict)
+
+    def watched(arm, start):
+        inside[0] = True
+        try:
+            return joint(arm, start)
+        finally:
+            inside[0] = False
+
+    monkeypatch.setattr(Reservations, "commit", spy)
+    h._joint_decision = watched
+    result = h.run()
+    assert result.counts["joint decisions"] > 0 and flags
+    # New trips chosen jointly are re-checked strictly; trips an arm then plans alone
+    # (planned and re-checked from the same start) keep the planning clearance.
+    assert any(flags)
+    assert smallest_arm_gap(result) >= HarvesterLayout().clearance - MAX_DIP

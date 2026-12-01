@@ -996,7 +996,15 @@ class _Harvest:
                     self.counts["parking moves skipped"] += 1
                 self.res.timelines[a] = base[a]
                 self._count_waits(opt.plan)
-                self.commit(a, opt.plan)
+                # Checked against the other arms' choices with the planning clearance,
+                # stepping through time from `start`; this re-check steps from where the
+                # arm's commitments end, so near the limit the two can disagree by the
+                # MAX_DIP they each allow between samples (a sweep run crashed on this,
+                # 2026-12-01). The pair check already guarantees the planning clearance
+                # less MAX_DIP, which is more than the true clearance, so the re-check
+                # uses the true one: it can never refuse what the pair check passed, and
+                # still guarantees the true clearance.
+                self.commit(a, opt.plan, strict=True)
         busy = sum(o.trip for o in chosen.values())
         self.counts[f"joint decisions with {busy} arms going"] += 1
         # Arms left without a trip decide alone, around everything committed now.
@@ -1025,10 +1033,12 @@ class _Harvest:
                 self.freed(a, end)
         return True
 
-    def commit(self, arm: int, plan) -> None:
+    def commit(self, arm: int, plan, strict: bool = False) -> None:
+        """Commit a planned trip. The reservations check it once more (with the planning
+        clearance, or the true one when `strict`) and refuse it if it clashes."""
         settings = self.settings
         planned_from = self.res[arm].end
-        self.res.commit(arm, plan.segments)
+        self.res.commit(arm, plan.segments, strict)
         self.pulling.add(arm)
         rng = np.random.default_rng([settings.seed, 0, plan.apple, arm])
         pull_time = float(rng.uniform(*settings.pull_time))
