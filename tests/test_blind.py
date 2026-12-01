@@ -94,6 +94,20 @@ def test_the_arm_stops_at_its_first_touch_and_not_before(run):
             )
 
 
+def test_after_a_touch_no_other_arm_sets_off_on_a_plan_made_before_it(run):
+    # A trip planned before another arm's touch, but not started then, is called off and
+    # planned again; it is kept only when its arm had nowhere safe to wait (counted).
+    touches = [p for p in run.picks if p.stop_cause == "touch"]
+    stale = [
+        (p, q)
+        for q in touches
+        for p in run.picks
+        if p.arm != q.arm and p.t_depart > q.t_hit + 1e-9 and p.t_planned < q.t_hit - 1e-9
+    ]
+    assert len(stale) == run.counts["trips kept after the other arm's touch"]
+    assert run.counts["trips called off after the other arm's touch"] > 0  # it happens here
+
+
 def test_a_picked_apple_was_never_touched_on_its_trip(run):
     for p in run.picks:
         if p.outcome == "picked":

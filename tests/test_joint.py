@@ -141,6 +141,15 @@ def test_the_joint_schedule_is_as_safe_as_taking_turns(run):
         assert first_row_contact(result, a) is None
 
 
+def test_no_trip_sets_off_before_its_plan_was_ready(run):
+    result, _ = run
+    jobs = sorted(result.jobs, key=lambda j: j.end)
+    for p in result.picks:
+        assert p.t_planned is not None and p.t_planned <= p.t_depart + 1e-9
+        # It was committed when a planning job ended (planning time is on the clock).
+        assert any(abs(j.end - p.t_planned) < 1e-9 for j in jobs)
+
+
 def test_every_apple_is_picked_once(run):
     result, _ = run
     assert all(p.outcome != "cancelled" for p in result.picks)

@@ -170,6 +170,7 @@ class PickRecord:
     # A "dropped" apple can be either.
     t_hit: float | None = None
     stop_cause: str | None = None
+    t_planned: float | None = None  # when the trip was committed (its plan was ready)
 
 
 @dataclass
@@ -1043,6 +1044,7 @@ class _Harvest:
             outcome,
             plan.t_reserved,
             t_depart=plan.depart,
+            t_planned=self.planner_free,  # every commit follows the job that planned it
         )
         self.picks.append(record)
         self.planned_from[id(record)] = planned_from
@@ -1135,15 +1137,18 @@ class _Harvest:
         and the pick fails (an apple it carried is lost). Touches while it backs out are
         not counted again.
 
-        The other arm planned around where this one was going to be, not where it stopped.
-        If its motion would now come too close, it stops too, just before that, and backs
-        out the same way (its pick fails as well): what a cell's safety system would do.
+        The other arms planned around where this one was going to be, not where it
+        stopped. A trip of theirs that has not set off yet is called off and planned again
+        (_call_off_unstarted). If motion under way would now come too close, that arm stops
+        too, just before, and backs out the same way (its pick fails as well): what a
+        cell's safety system would do.
         """
         record, token, t_hit = data
         if self.pending_hits[arm].pop(token, None) is None:
             return  # the motion it was found in has changed since
         self.counts["hits"] += 1
         self._stop(arm, record, t_hit, "hit")
+        self._call_off_unstarted(arm, t_hit)
         for _ in range(4 * len(self.arms)):
             clash = self.res.clash(self.res[arm], t_hit, strict=True)
             if clash is None:
@@ -1173,6 +1178,44 @@ class _Harvest:
                 end = p.t_release if p.t_release is not None else self.res[arm].end
                 return p if t < end and p.outcome not in ("hit", "dropped", "stopped") else None
         return None
+
+    def _call_off_unstarted(self, arm: int, t_hit: float) -> None:
+        """Arm `arm` touched a branch at t_hit, and the cell knows at once. Every other
+        arm's trip that is planned but has not set off is called off (its apple is open
+        again) and the arm plans again, instead of setting off on a plan made around
+        motion that will not happen (decided 2026-12-01).
+
+        The arm stands where its trip was cut off if that is clear of the others (an end
+        pose counts as standing there for good), or else parks. If neither is clear it
+        keeps its trip, as before, and the loop in hit() stops it if it comes too close.
+        """
+        for o in self.arms:
+            if o == arm or o not in self.pulling:
+                continue
+            mine = [p for p in self.picks if p.arm == o]
+            p = mine[-1] if mine else None
+            if p is None or p.t_depart <= t_hit + 1e-9 or id(p) not in self.planned_from:
+                continue
+            before = self.res[o]
+            cut = max(self.planned_from[id(p)], t_hit)
+            self.res.timelines[o] = before.until(cut)
+            if self.res.clash(self.res[o], cut) is not None:
+                timeline = self.res[o]
+                move = park_move(self.kits[o], timeline.final_q, timeline.end, self.settings.trip)
+                if move is None or self.res.clash_of(o, [move]) is not None:
+                    self.res.timelines[o] = before  # nowhere safe to wait: keep the trip
+                    self.counts["trips kept after the other arm's touch"] += 1
+                    continue
+                self.res.commit(o, [move])
+            p.outcome = "cancelled"
+            self.picks.remove(p)
+            self.claims[p.apple].remove(p)
+            self.pulling.discard(o)
+            for token in [k for k, t in self.pending_hits[o].items() if t >= cut - 1e-12]:
+                del self.pending_hits[o][token]  # hits found on the trip called off
+            self.counts["trips called off after the other arm's touch"] += 1
+            self.freed(o, t_hit)
+            self.request(t_hit, o, "trip")
 
     def _stop(self, arm: int, record: PickRecord, t_stop: float, why: str) -> None:
         """Stop the arm at t_stop: the trip fails, and it backs out the way it came."""
