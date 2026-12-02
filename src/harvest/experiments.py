@@ -400,24 +400,28 @@ SIDE_SPEEDS = (0.015, 0.03)
 ROW_LENGTH = 10.0
 MIDDLE = (1.0, 1.0)  # m left out at the start and the end of the row (the pilot)
 SIDE_METHODS = ("joint schedule", "take turns", "fixed zones", "obstacle blind")
+# The methods the paper's sweep runs: interlock was dropped 2026-12-01 (the user: no paper
+# behind it, and it shares wait outside's lock); it stays in the code, unrun.
+SWEEP_METHODS = tuple(m for m in METHODS if m != "interlock")
 
 
 def main() -> list[Job]:
-    """Every method at every speed: 3 arms, typical branches, 0.8 m apart (docs/plan.md)."""
+    """Every sweep method at every speed: 3 arms, typical branches, 0.8 m apart
+    (docs/plan.md)."""
     return [
         Job(method, row, speed, row_length=ROW_LENGTH)
-        for method in METHODS
+        for method in SWEEP_METHODS
         for speed in SPEEDS
         for row in MAIN_ROWS
     ]
 
 
 def stop_and_go() -> list[Job]:
-    """Every method stopping and going, with stops tiling the reach (half steps were cut
-    2026-12-01, with the side sweeps; `stop_step` still allows them)."""
+    """Every sweep method stopping and going, with stops tiling the reach (half steps were
+    cut 2026-12-01, with the side sweeps; `stop_step` still allows them)."""
     return [
         Job(method, row, None, "stop and go", row_length=ROW_LENGTH)
-        for method in METHODS
+        for method in SWEEP_METHODS
         for row in MAIN_ROWS
     ]
 
