@@ -508,6 +508,15 @@ machine (the runner's estimates ran about twice too high). Records: results/expe
 - Every method kept the arms 2 cm apart (to the 2 mm the check allows) and, except obstacle
   blind, never touched a branch.
 
+**How the paper argues claim 1 (decided 2026-12-02, the user, on the agent's
+recommendation):** both halves, stated as the data show them. (1) Ignoring branches
+promises picks the arms cannot deliver: obstacle blind delivers about 60% of the apples it
+sets off for. (2) Pick windows get as many apples as checking every trip, with about half
+the planning effort (median real planning time per decision 1.35 s for take turns
+against 2.6 s for check each trip; apples per minute within the noise). The simulation
+charges a fixed 0.3 s per decision, so planning effort shows in real planning time, not
+in apples per minute; the paper says so.
+
 ## Sim-only simplifications (state them in the paper)
 
 Kinematic arms; instant suction contact; exact apple positions (no leaves
