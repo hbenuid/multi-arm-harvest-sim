@@ -20,6 +20,7 @@ cannot reach, and leaves the rest for later (docs/plan.md, decided 2026-11-29).
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from harvest.windows import RowWindows, Window
@@ -55,6 +56,7 @@ def rank_candidates(
     preferred_branches: frozenset[int] = frozenset(),
     x_seen: float | None = None,
     last_chance: dict[int, float] | None = None,
+    skip: Callable[[Window], bool] | None = None,
 ) -> list[Candidate]:
     """Candidates to try, best first.
 
@@ -67,6 +69,7 @@ def rank_candidates(
                (default x_now)
     last_chance
                the ranking deadline of each apple (vehicle position) if not this arm's own
+    skip       windows (modes) not to try now (check each trip: modes that failed lately)
     """
     x_seen = x_now if x_seen is None else x_seen
     by_apple: dict[int, list[Candidate]] = {}
@@ -77,6 +80,8 @@ def rank_candidates(
         if not ws or x_seen < first_seen(windows, apple, lookahead):
             continue  # unreachable for this arm, or not seen yet
         for w in ws:
+            if skip is not None and skip(w):
+                continue
             earliest = max(w.start + travel.approach, x_now + travel.reach)
             deadline = w.end - travel.hold
             if earliest <= deadline:

@@ -48,6 +48,7 @@ METHODS = (
     "interlock",
     "wait outside",
     "obstacle blind",
+    "check each trip",
 )
 
 

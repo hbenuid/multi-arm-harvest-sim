@@ -60,6 +60,9 @@ class ArmKit:
     idle_limit: float = -np.inf  # an arm holding still keeps behind this plane (y)
     park_after_trips: bool = True  # every way back ends with a move to the parking spot
     parks: dict[int, np.ndarray] = field(default_factory=dict)  # parking pose by IK branch
+    # Replay the pull against the row too (check each trip: windows that ignore the
+    # branches do not vouch for it; pick windows do, so other methods skip this).
+    check_pull: bool = False
     park_paths: dict = field(default_factory=dict, repr=False)  # cached, by start posture
 
 
@@ -261,6 +264,9 @@ def plan_trip(
     )
     if pull is None:
         return None
+    if kit.check_pull:
+        if first_collision(kit.row_checker, kit.arm, pull, timing.vehicle_x) is not None:
+            return None
     segments = []
     if t_ready > t_end + 1e-9:
         segments.append(Segment("wait", JointTrajectory.hold(q_start, t_end, t_ready)))
