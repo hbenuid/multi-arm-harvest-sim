@@ -44,6 +44,14 @@ whose arms overlap stop to pick (Lu 2026; Liu 2026; Lammers 2024; Yan & Li
 2025), and none plans around branches. This project is the case where all three
 meet.
 
+*Corrected 2026-12-02 after checking the papers:* Zhu & Vougioukas's moving harvester
+stacks Cartesian arms that share a vertical rail and yield to each other (and assumes
+branches block no fruit), so "keep their arms apart" is wrong for it. The positioning is
+now: harvesters that pick while moving use Cartesian arms on shared rails or keep their
+arms apart; harvesters whose *jointed* arms overlap stop to pick; none plans around
+branches. The gap is jointed arms with overlapping 3-D reaches on a moving carrier among
+obstacles. Chen 2026 (dual-arm tomato) could not be found anywhere and is no longer cited.
+
 **Not new; cite instead of claiming:**
 - the speed metric (fastest speed with ≥95% picked): Pueyo Svoboda 2024, Zhu &
   Vougioukas 2026;
