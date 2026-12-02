@@ -481,6 +481,33 @@ Long experiments run from a frozen copy of the last commit (`run_experiment.py
 loaded is the code the experiment started with, so editing during a sweep cannot mix
 versions.
 
+### Final sweep (2026-12-01 evening to 2026-12-02)
+
+95 runs from commit bb1233e (main 60, stop-and-go 25, separated 10), about 3.2 h on the
+machine (the runner's estimates ran about twice too high). Records: results/experiments/
+{main,stop-and-go,separated}/runs/; the report: `scripts/sweep_report.py`; backup:
+~/ME570-backups/sweep-final-84278d1-2026-12-02.tar.gz.
+
+- **Three obstacle-blind runs stopped with errors**, two bugs in what it does after a
+  touch, older than the sweep: (1) a departure 0.78 us after the arm was ready left a gap
+  no timeline accepts (`plan_outbound` held only for gaps over 1e-6 s, timelines accept
+  1e-9 s); (2) retracing a trip after a touch stayed blocked by an arm parked, or stopped
+  after its own touch, where the trip passed. Fixed in 303f4b0 and 84278d1: the threshold
+  is 1e-9 s, and a blocked arm plans a new way to a parking pose (`_recover`). Both act
+  only where runs used to stop. **All 15 obstacle-blind runs were rerun** from 84278d1
+  (`run_experiment.py --method "obstacle blind" --rerun-stale`): the 12 that had finished
+  came out identical, and so did two stop-and-go runs of other methods (joint schedule,
+  take turns, row 102). The report accepts obstacle blind's records from the fixed code
+  (`RERUN_METHODS`); every other method's come from bb1233e.
+- **Obstacle blind picks a few apples no careful arm reaches** (1-3 per run): it stops only
+  at a touch, so it can pass closer than 2 cm. They count as picked; the denominator stays
+  the row's reachable apples, the same for every method (`metrics._counts`).
+- **Separated arms** never came closer than 17.8 cm and never waited for each other.
+- **In stop-and-go the joint schedule is take turns**: joint decisions run only while the
+  vehicle moves (`next_trip`), so the two give identical records there.
+- Every method kept the arms 2 cm apart (to the 2 mm the check allows) and, except obstacle
+  blind, never touched a branch.
+
 ## Sim-only simplifications (state them in the paper)
 
 Kinematic arms; instant suction contact; exact apple positions (no leaves
