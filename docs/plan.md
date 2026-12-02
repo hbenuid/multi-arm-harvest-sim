@@ -337,12 +337,15 @@ settings produced the first drop caused by the other arm.
 
 ## Metrics
 
-- **Headline:** apples picked per minute against vehicle speed, for every method;
+- **Headline:** apples picked per minute at each of the two speeds (1.5 and 3 cm/s), for
+  every method;
   stop-and-go, whose speed is not a setting, is one point per row (decided
   2026-11-30: with 30 apples per metre the arms cannot pick everything, so the
   rate is the clearest comparison).
-- **Second:** the fastest vehicle speed at which ≥95% of *reachable* apples are
-  picked (as in Pueyo Svoboda 2024 and Zhu & Vougioukas 2026). Read off each row's speed
+- **Picked share** of reachable apples at each speed. *The 95% speed was dropped
+  2026-12-01 evening (the user, with the cut to two speeds: a speed curve needs more
+  speeds); cited in related work only.* Was: the fastest vehicle speed at which ≥95% of
+  *reachable* apples are picked (as in Pueyo Svoboda 2024 and Zhu & Vougioukas 2026). Read off each row's speed
   curve: every row already runs at several speeds for the headline, the grid includes one
   slow speed, and the speed where the picked share crosses 95% is interpolated (between
   the two speeds either side of it); if even the slowest speed falls short, it is reported
@@ -364,8 +367,10 @@ settings produced the first drop caused by the other arm.
   distance (a safety check).
 - How often obstacles block apples or shrink or split their pick windows,
   overall and per mode.
-- How far obstacle-blind planning overestimates the safe speed, and how many of
-  its planned picks fail.
+- What obstacle-blind planning promises against what it delivers, at each speed: the
+  apples it set off for (as if every trip had worked) against those it picked, and how
+  many of its planned picks fail (was: how far it overestimates the safe speed, which
+  needed the 95% speed).
 
 ## Experiment sweep
 
@@ -375,12 +380,12 @@ Decided 2026-12-01 (question round on the compute budget):
 |---|---|
 | Machine | The user's 24-core computer, day and night, about 22 runs at once. One set of runs takes 1-2 days; two sets: v1 for the draft (Dec 10), final (Dec 16). |
 | Row ends | Measure the middle of the row only (see Metrics). After the pilot (2026-12-01): **10 rows of 10 m**, measured from 1 m to 9 m. |
-| 95% speed | Read off each row's speed curve; no bisection. |
+| 95% speed | **Dropped 2026-12-01 evening** with the cut to two speeds (was: read off each row's speed curve). |
 | Shape | **Main** comparison plus **side sweeps** that change one thing at a time. |
-| Main | 5 methods (take turns, joint schedule, fixed zones, wait outside, obstacle blind; interlock dropped 2026-12-01 evening); 3 arms, typical branches, 0.8 m spacing; speeds **1.25, 1.5, 2 and 3 cm/s** (5 cm/s cut 2026-12-01 evening); 10 rows of 10 m (200 runs; was 20 rows, changed after the pilot). |
+| Main | 5 methods (take turns, joint schedule, fixed zones, wait outside, obstacle blind; interlock dropped 2026-12-01 evening); 3 arms, typical branches, 0.8 m spacing; speeds **1.5 and 3 cm/s** (decided 2026-12-01 evening, the user: two speeds are enough; at 1.5 cm/s the arms nearly keep up, about stop-and-go's average pace, so stopping and moving compare at a matching speed; at 3 cm/s they cannot, where coordination and pick windows matter most; the pilot: joint schedule and fixed zones equal at 1 cm/s, +7.5% at 3 cm/s. Was 1.25, 1.5, 2 and 3; 5 cm/s cut earlier the same evening); 10 rows of 10 m (100 runs; was 20 rows, changed after the pilot). |
 | Stop-and-go | Every method, on the main setting's 10 rows, with stops tiling the reach (2.99 m for 3 arms, as decided 2026-11-29): 50 runs (60 before interlock was dropped). A half-step variant (each apple seen from two stops) was added after the pilot and cut again 2026-12-01 evening. Tests contribution 2 directly: do rules found on parked robots (wait outside, Lu 2026; fixed zones) rank the same when the vehicle keeps moving? |
-| Separated arms | **Added 2026-12-01 evening (the user):** the joint schedule with the 3 arms 2.0 m apart and a bin per arm (see "Methods compared"), on the main rows and speeds: 40 runs, roughly 1.5-3 h of the machine. Not built yet. |
-| Check each trip | **Added 2026-12-01 evening (the user):** the main rows and speeds, 3 arms at 0.8 m: 40 runs, roughly 2 h of the machine. Not built yet. |
+| Separated arms | **Added 2026-12-01 evening (the user):** the joint schedule with the 3 arms 2.0 m apart and a bin per arm (see "Methods compared"), on the main rows and speeds: 20 runs. Not built yet. |
+| Check each trip | **Added 2026-12-01 evening (the user):** the main rows and speeds, 3 arms at 0.8 m: 20 runs. Not built yet. All sets together (main, stop-and-go and these two): about 6 h on the runner's estimate, which ran high (one finished run took 60 min against 1.9 h estimated). |
 | Side sweeps | **Cut 2026-12-01 evening** (8 pages leave no room; `experiments.side()` stays, unrun). Were: one change at a time: 2 arms; sparse and dense branches; arm spacing 0.6 m and 1.0 m. Methods by role: joint schedule and take turns (ours), fixed zones (contribution 2: how moving harvesters keep arms apart), obstacle blind (contribution 1: its overestimate should grow with branch density). 2 speeds, 5 rows of 10 m (about 200 runs). If the arms cannot park clear of each other at 0.6 m, the user is told first. |
 | Planner speed | **Sped up first** (decided after the pilot, 2026-12-01: the pilot showed runs in the middle of a long row are 2-3x slower than the short-row batches the first estimate came from, so one set is about 2 days of the machine, not 1). Easy wins only, aiming at ~1.3x; the tests and a paired check that results hold come before the sweep. (The first answer, from the wrong estimate, was no speed-up.) A profile of one run spreads the time over collision checks (~1/3), shortening paths, following the apple with IK, timing with TOPP-RA and arm-to-arm checks, so no single fix gains much. The i7-13700K's 24 threads (8 fast cores with two threads each, 8 slower cores) give about 15 cores' worth with 22 runs at once. |
 | PRs | M3a: the obstacle-blind fix, metrics over the middle, the parallel runner (seeded, resumable, each row's pick windows cached), a pilot on long rows choosing the stretch, row length and 5 speeds (shown to the user before the sweep). M3b: the main sweep and stop-and-go, first plots in paper/figures/. Side sweeps in M4. |

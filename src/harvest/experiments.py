@@ -394,8 +394,9 @@ def pilot() -> list[Job]:
 # Rows never used for tuning or the pilot (tuning: 1-9; pilot: 200-203).
 MAIN_ROWS = range(100, 110)
 SIDE_ROWS = range(100, 105)
-# m/s, chosen from the pilot; 5 cm/s was cut 2026-12-01 (the user: a shorter sweep)
-SPEEDS = (0.0125, 0.015, 0.02, 0.03)
+# m/s: two speeds (the user, 2026-12-01 evening): the arms nearly keep up at 1.5 cm/s and
+# cannot at 3 cm/s (the pilot). Was 1.25, 1.5, 2 and 3 cm/s (and 5, cut earlier).
+SPEEDS = (0.015, 0.03)
 SIDE_SPEEDS = (0.015, 0.03)
 ROW_LENGTH = 10.0
 MIDDLE = (1.0, 1.0)  # m left out at the start and the end of the row (the pilot)
