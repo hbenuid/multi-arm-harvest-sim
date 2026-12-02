@@ -1192,6 +1192,9 @@ class _Harvest:
         (_call_off_unstarted). If motion under way would now come too close, that arm stops
         too, just before, and backs out the same way (its pick fails as well): what a
         cell's safety system would do.
+
+        If retracing stays blocked (another arm waits, or stands stopped, where the trip
+        passed), the arm plans a new way to its parking pose instead (_recover).
         """
         record, token, t_hit = data
         if self.pending_hits[arm].pop(token, None) is None:
@@ -1218,7 +1221,8 @@ class _Harvest:
                     self._stop(other, current, t_stop, "stopped")
             self._back_out(arm, record, t_hit, max_wait=self._others_busy(arm, t_hit))
         if self.res.clash(self.res[arm], t_hit, strict=True) is not None:
-            raise RuntimeError(f"arm {arm} cannot back out after touching a branch")
+            if not self._recover(arm, t_hit):
+                raise RuntimeError(f"arm {arm} cannot back out after touching a branch")
         self.counts["time lost to hits"] += self.res[arm].end - record.t_depart
 
     def _trip_at(self, arm: int, t: float) -> PickRecord | None:
@@ -1318,6 +1322,40 @@ class _Harvest:
             if self.res.clash(candidate, t_stop, strict=True) is None:
                 break
         self.res.timelines[arm] = candidate
+
+    def _recover(self, arm: int, t_stop: float) -> bool:
+        """Retracing the trip stays blocked after a touch: another arm waits, or stands
+        stopped after a touch of its own, where the trip passed (found in the sweep,
+        2026-12-02: two of 95 runs stopped here). The arm plans a new way from where it
+        stopped to a parking pose instead, in the vehicle frame like everything obstacle
+        blind plans, and sets off at the earliest delay step at which it stays clear of the
+        other arms (true clearance). As for backing out, touches on the way are not counted.
+        Only reached where the run used to stop with an error, so no finished run changes.
+        """
+        kit = self.kits[arm]
+        timeline = self.res[arm].until(t_stop)
+        q_stop = timeline.final_q
+        goals = [nearest_copy(kit.q_park, q_stop)]
+        goals += [nearest_copy(q, q_stop) for q in kit.parks.values()]
+        steps = int(round(self._others_busy(arm, t_stop) / self.settings.delay_step))
+        for goal in goals:
+            for _ in range(self.settings.trip.attempts):
+                traj = kit.planner.plan(q_stop, goal, 0.0, self.plan_rng())
+                if traj is None:
+                    continue
+                for k in range(steps + 1):
+                    wait = k * self.settings.delay_step
+                    segments = []
+                    if wait > 0:
+                        hold = JointTrajectory.hold(q_stop, t_stop, t_stop + wait)
+                        segments.append(Segment("stopped", hold))
+                    segments.append(Segment("recover", traj.shifted(t_stop + wait)))
+                    candidate = timeline.extended(segments)
+                    if self.res.clash(candidate, t_stop, strict=True) is None:
+                        self.res.timelines[arm] = candidate
+                        self.counts["new ways back after a touch"] += 1
+                        return True
+        return False
 
     @staticmethod
     def _release_options(kit: ArmKit, branch: int):

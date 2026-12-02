@@ -10,6 +10,9 @@ Runs that already have a record from today's code are skipped, so a stopped expe
 picks up where it left off. A record from other code stops the script (--rerun-stale runs
 those jobs again).
 
+--method runs only that method's jobs (repeatable), e.g. to rerun one method after a fix
+that touches only it (with --rerun-stale its records are replaced; docs/plan.md).
+
 --snapshot runs the experiment from a frozen copy of the last commit (a git worktree in
 .cache/sweeps/), writing to this checkout's results/, so editing the code while a
 two-day experiment runs cannot reach it. Without it, every run checks that the code has
@@ -57,6 +60,8 @@ def run_from_snapshot(args) -> int:
     command = ["uv", "run", "--project", str(tree), "python", "scripts/run_experiment.py"]
     command += [args.name, "--workers", str(args.workers)]
     command += ["--rerun-stale"] if args.rerun_stale else []
+    for method in args.method or []:
+        command += ["--method", method]
     env = dict(os.environ, HARVEST_RESULTS_DIR=str(RESULTS_DIR))
     return subprocess.run(command, cwd=tree, env=env).returncode
 
@@ -68,12 +73,17 @@ def main():
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--rerun-stale", action="store_true")
     parser.add_argument("--snapshot", action="store_true", help="run from a frozen copy")
+    parser.add_argument("--method", action="append", help="only this method's jobs")
     args = parser.parse_args()
     if args.snapshot and not args.dry_run:
         sys.exit(run_from_snapshot(args))
 
     out_dir = EXPERIMENTS_DIR / args.name
     jobs = EXPERIMENTS[args.name]()
+    if args.method:
+        jobs = [j for j in jobs if j.method in args.method]
+        if not jobs:
+            sys.exit(f"no {args.name} jobs for {args.method}")
     todo = pending(jobs, out_dir, args.rerun_stale or args.dry_run)
     hours = sum(estimated_cost(j) for j in todo) / 3600
     longest = max((estimated_cost(j) for j in todo), default=0.0) / 3600

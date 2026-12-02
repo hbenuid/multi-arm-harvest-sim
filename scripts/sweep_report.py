@@ -25,6 +25,7 @@ from harvest.metrics import middle_rates, stretch  # noqa: E402
 from harvest.planners.zones import METHODS  # noqa: E402
 
 FAILED = ("hit", "dropped", "stopped")  # obstacle blind: planned, then lost
+RERUN_METHODS = ("obstacle blind",)  # rerun after a fix to its own code (docs/plan.md)
 
 
 def load(name):
@@ -33,9 +34,20 @@ def load(name):
         return [], []
     records = [json.loads(p.read_text()) for p in sorted(runs.glob("*.json"))]
     errors = sorted(p.name for p in runs.glob("*.error.txt"))
-    codes = {r["code"] for r in records}
-    if len(codes) > 1:
-        raise RuntimeError(f"{name}: records from {len(codes)} versions of the code")
+    # Every method's records come from one version of the code, and every method but
+    # those rerun after a fix to their own code from the same one (docs/plan.md: obstacle
+    # blind, rerun 2026-12-02 after a fix to what it does after a touch).
+    codes = {}
+    for r in records:
+        codes.setdefault(r["job"]["method"], set()).add(r["code"])
+    if any(len(c) > 1 for c in codes.values()):
+        raise RuntimeError(f"{name}: one method's records from several versions: {codes}")
+    rest = {c for m, cs in codes.items() if m not in RERUN_METHODS for c in cs}
+    if len(rest) > 1:
+        raise RuntimeError(f"{name}: records from {len(rest)} versions of the code")
+    for m in RERUN_METHODS:
+        if m in codes and codes[m] != rest:
+            print(f"   ({name}: {m} from code {min(codes[m])}, the rest from {min(rest)})")
     return records, errors
 
 
