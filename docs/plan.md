@@ -517,6 +517,36 @@ against 2.6 s for check each trip; apples per minute within the noise). The simu
 charges a fixed 0.3 s per decision, so planning effort shows in real planning time, not
 in apples per minute; the paper says so.
 
+### Figures and tables (M4, 2026-12-02)
+
+`scripts/make_figures.py` makes all of them from the records into paper/figures/:
+results.pdf (apples per minute by method at both speeds, (a) sharing the wall, (b)
+knowing the branches), planning.pdf (real planning time per decision), windows.pdf (pick
+windows of a stretch of row 100 and one apple mode by mode; that apple is chosen as the one
+in the stretch whose window loses under 2% with the most modes closed, which the caption
+must say), scene.png (3 arms), table_results.tex (full width: `table*`),
+table_windows.tex, and numbers.tex (151 macros for every number the text quotes; `\input`
+it in the preamble). What the windows and the modes show, over the 5 sweep rows (1500
+apples): branches block 7% of apples for every arm, shorten 16% and split 3%; they close
+14% of modes; for apples still reachable with some mode closed, the median window loses 0%
+of its length while 14% of its modes close. 5% of the picks of take turns and the joint
+schedule land while the straight-on approach is closed there, 1.5% in the later part of a
+window branches split; an apple left to an arm behind because branches block the one in
+front is rare (0.1%). Checked: all 3653 of their picks land inside a pick window of their
+own mode.
+
+### The paper's rough draft (decided 2026-12-02, the user)
+
+The agent writes a full rough draft in paper/main.tex (branch paper/draft), with TODO notes
+where a claim or number needs the user's check; the user then rewrites it. Decisions:
+title "Obstacle-Aware Pick Windows for Multi-Arm Picking from Moving Targets: An
+Apple-Harvesting Study"; the method stated for any targets that move past the arms
+(harvesters, conveyors), harvesting as the test; pick windows lead (claim 1), coordination
+second; separated arms as a trade-off in the results; formal pieces: a problem statement
+with sets, pseudocode for the joint schedule and for pick windows (the windows one goes
+first if over 8 pages), and a proposition that the timed arm-to-arm check keeps the
+clearance; author block left as a placeholder; written in "we".
+
 ## Sim-only simplifications (state them in the paper)
 
 Kinematic arms; instant suction contact; exact apple positions (no leaves
@@ -554,7 +584,7 @@ rerun happens only for a bug, starting by Dec 6 at the latest (it takes ~13 h).
 | M2 | Dec 1 | **Arms coordinate**: arm-to-arm check, take turns, the baselines, three arms, the joint schedule and its tuning (PRs #10-#16) | All methods run safely (done) |
 | M3a | Dec 1 | **Experiment machinery**: middle-of-row metrics, the pilot, the runner, two planner speed-ups (PR #17) | The sweep runs (done; sweep started Dec 1 evening, ~13 h) |
 | M3b | Dec 2 | **Results**: check every record as the sweep lands (the first within 1-2 h, since a rerun costs ~13 h), first plots and tables | Every method's apples/min against speed, the 95% speeds, stop-and-go, side sweeps |
-| M4 | Dec 3 | **Final figures** and a clip per method | Figures in paper/figures/, one script makes them all |
+| M4 | Dec 3 | **Final figures** and a clip of the joint schedule | Figures in paper/figures/, one script makes them all (`scripts/make_figures.py`, done Dec 2) |
 | M5 | Dec 3-8 | **Writing** (the user); the agent makes figures and tables, checks the method section against the code, gives reviewer-style feedback | A complete paper |
 | M6 | Dec 9 | **Buffer**: final read, README, one command regenerates every figure | Ready to submit |
 | -- | Dec 10 | **Submit** | |

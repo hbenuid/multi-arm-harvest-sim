@@ -3,8 +3,10 @@
     uv run python scripts/render_scene.py                 # -> results/scene.png
     uv run python scripts/render_scene.py --seed 4 --branches dense --out /tmp/x.png
 
-Arm 1 waits over the bin; arm 0 holds its cup on the first apple (from the middle of the
-row onward) it can reach straight on without a collision.
+The other arms wait over the bin; arm 0 (the front arm) holds its cup on the first apple
+(from the middle of the row onward) it can reach straight on without a collision.
+
+    uv run python scripts/render_scene.py --arms 3   # the layout of the sweep
 """
 
 import argparse
@@ -20,20 +22,23 @@ from harvest.collision import CollisionChecker, release_configuration, safe_ik  
 from harvest.kinematics import pick_pose  # noqa: E402
 from harvest.orchard import BRANCH_DENSITIES, RowConfig, generate_row  # noqa: E402
 from harvest.paths import RESULTS_DIR  # noqa: E402
-from harvest.scene import build_scene  # noqa: E402
+from harvest.scene import HarvesterLayout, build_scene  # noqa: E402
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--branches", choices=sorted(BRANCH_DENSITIES), default="typical")
+    parser.add_argument("--arms", type=int, default=2, help="arms on the vehicle")
     parser.add_argument("--out", default=str(RESULTS_DIR / "scene.png"))
     args = parser.parse_args()
 
     row = generate_row(RowConfig(branches=BRANCH_DENSITIES[args.branches]), seed=args.seed)
-    scene = build_scene(row)
+    scene = build_scene(row, HarvesterLayout(n_arms=args.arms))
     checker = CollisionChecker(scene)
-    q = {1: release_configuration(CollisionChecker(scene, arms=[1]), 1)}
+    q = {
+        a: release_configuration(CollisionChecker(scene, arms=[a]), a) for a in range(1, args.arms)
+    }
     checker.set_state(arm_q=q)
 
     mount_x = scene.layout.arm_mount(0)[0]
