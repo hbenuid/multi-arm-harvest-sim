@@ -535,6 +535,18 @@ window branches split; an apple left to an arm behind because branches block the
 front is rare (0.1%). Checked: all 3653 of their picks land inside a pick window of their
 own mode.
 
+### The paper's rough draft (decided 2026-12-02, the user)
+
+The agent writes a full rough draft in paper/main.tex (branch paper/draft), with TODO notes
+where a claim or number needs the user's check; the user then rewrites it. Decisions:
+title "Obstacle-Aware Pick Windows for Multi-Arm Picking from Moving Targets: An
+Apple-Harvesting Study"; the method stated for any targets that move past the arms
+(harvesters, conveyors), harvesting as the test; pick windows lead (claim 1), coordination
+second; separated arms as a trade-off in the results; formal pieces: a problem statement
+with sets, pseudocode for the joint schedule and for pick windows (the windows one goes
+first if over 8 pages), and a proposition that the timed arm-to-arm check keeps the
+clearance; author block left as a placeholder; written in "we".
+
 ## Sim-only simplifications (state them in the paper)
 
 Kinematic arms; instant suction contact; exact apple positions (no leaves
