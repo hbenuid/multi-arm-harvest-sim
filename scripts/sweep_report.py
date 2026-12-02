@@ -1,5 +1,5 @@
 """What the sweep says (M3b): the results tables, from the records in
-results/experiments/{main,stop-and-go,side}/runs/ (whatever has landed so far).
+results/experiments/{main,stop-and-go,separated,side}/runs/ (whatever has landed so far).
 
     uv run python scripts/sweep_report.py                 # prints the tables
     uv run python scripts/sweep_report.py --json out.json # and saves the numbers
@@ -21,10 +21,11 @@ import numpy as np  # noqa: E402
 from scipy import stats  # noqa: E402
 
 from harvest.experiments import EXPERIMENTS_DIR, MIDDLE  # noqa: E402
-from harvest.metrics import middle_rates, speed_at_share, stretch  # noqa: E402
+from harvest.metrics import middle_rates, stretch  # noqa: E402
 from harvest.planners.zones import METHODS  # noqa: E402
 
 FAILED = ("hit", "dropped", "stopped")  # obstacle blind: planned, then lost
+RERUN_METHODS = ("obstacle blind",)  # rerun after a fix to its own code (docs/plan.md)
 
 
 def load(name):
@@ -33,9 +34,20 @@ def load(name):
         return [], []
     records = [json.loads(p.read_text()) for p in sorted(runs.glob("*.json"))]
     errors = sorted(p.name for p in runs.glob("*.error.txt"))
-    codes = {r["code"] for r in records}
-    if len(codes) > 1:
-        raise RuntimeError(f"{name}: records from {len(codes)} versions of the code")
+    # Every method's records come from one version of the code, and every method but
+    # those rerun after a fix to their own code from the same one (docs/plan.md: obstacle
+    # blind, rerun 2026-12-02 after a fix to what it does after a touch).
+    codes = {}
+    for r in records:
+        codes.setdefault(r["job"]["method"], set()).add(r["code"])
+    if any(len(c) > 1 for c in codes.values()):
+        raise RuntimeError(f"{name}: one method's records from several versions: {codes}")
+    rest = {c for m, cs in codes.items() if m not in RERUN_METHODS for c in cs}
+    if len(rest) > 1:
+        raise RuntimeError(f"{name}: records from {len(rest)} versions of the code")
+    for m in RERUN_METHODS:
+        if m in codes and codes[m] != rest:
+            print(f"   ({name}: {m} from code {min(codes[m])}, the rest from {min(rest)})")
     return records, errors
 
 
@@ -95,11 +107,12 @@ def main_tables(records, out):
         shares = [table[(m, v)]["share"][0] * 100 for v in speeds]
         print(f"  {m:16s}" + "".join(f"{x:>20.0f}%" for x in shares))
 
-    ref = "joint schedule"
-    if ref in methods:
-        print(f"\nPaired by row, apples per minute against the {ref} (mean ±95%, rows better)")
-        for m in methods:
-            if m == ref:
+    def paired(ref, others, title):
+        if ref not in methods:
+            return
+        print(f"\n{title}: apples per minute against {ref}, paired by row (mean ±95%, rows better)")
+        for m in others:
+            if m not in methods or m == ref:
                 continue
             cells = []
             for v in speeds:
@@ -114,28 +127,79 @@ def main_tables(records, out):
                 cells.append(f"{fmt(mean, half)} ({better}/{len(d)})")
             print(f"  {m:16s}" + "".join(f"{c:>21s}" for c in cells))
 
-    print("\n95% speed per row, read off the speed curve (median over rows; < or > when the")
-    print("curve never crossed; 'blind promised' counts the picks obstacle blind set off for)")
-    speeds95 = {}
-    for m in methods + (["blind promised"] if "obstacle blind" in methods else []):
-        method = "obstacle blind" if m == "blind promised" else m
-        per_row = []
-        for r in rows:
-            got = [(v, by[(method, v, r)]) for v in speeds if (method, v, r) in by]
-            if len(got) < 2:
-                continue
-            recs = [promised(x) if m == "blind promised" else x for _, x in got]
-            shares = [rates(x).picked_share for x in recs]
-            per_row.append(speed_at_share([v for v, _ in got], shares))
-        if not per_row:
+    paired("joint schedule", methods, "Coordination")
+    # Claim 1: the same coordination (take turns), with and without pick windows.
+    paired("take turns", ["check each trip", "obstacle blind"], "Pick windows")
+
+    print("\nObstacle blind: apples per minute it set off for (as if every trip had worked)")
+    print("against what it picked (mean over rows)")
+    blind = {}
+    for v in speeds:
+        got = [by[("obstacle blind", v, r)] for r in rows if ("obstacle blind", v, r) in by]
+        if not got:
             continue
-        values = [p.speed for p in per_row]
-        bounds = collections.Counter(p.bound for p in per_row if p.bound)
-        speeds95[m] = dict(median=float(np.median(values)), rows=len(per_row), bounds=dict(bounds))
-        note = ", ".join(f"{n} rows {b}" for b, n in bounds.items())
-        note = f"({note})" if note else ""
-        print(f"  {m:16s} {np.median(values) * 100:5.2f} cm/s over {len(per_row)} rows {note}")
-    out["main"] = dict(table={f"{m}@{v}": t for (m, v), t in table.items()}, speed95=speeds95)
+        promised_apm = np.mean([rates(promised(x)).apples_per_minute for x in got])
+        real_apm = np.mean([rates(x).apples_per_minute for x in got])
+        failed = sum(p["outcome"] in FAILED for x in got for p in x["picks"])
+        blind[v] = dict(promised=float(promised_apm), real=float(real_apm), failed=failed)
+        print(
+            f"  {v * 100:g} cm/s: promised {promised_apm:5.1f}, picked {real_apm:5.1f} "
+            f"({failed} picks failed in {len(got)} rows)"
+        )
+
+    print("\nShare of arm time spent waiting for other arms (mean over rows)")
+    waiting = {}
+    for m in methods:
+        cells = []
+        for v in speeds:
+            got = [by[(m, v, r)] for r in rows if (m, v, r) in by]
+            share = np.mean([waiting_share(x) for x in got]) if got else math.nan
+            waiting[f"{m}@{v}"] = float(share)
+            cells.append(f"{share * 100:19.1f}%")
+        print(f"  {m:16s}" + "".join(cells))
+    out["main"] = dict(
+        table={f"{m}@{v}": t for (m, v), t in table.items()}, blind=blind, waiting=waiting
+    )
+
+
+def waiting_share(record):
+    """Time the arms waited for each other on trips to apples in the middle stretch, over
+    the arms' time passing that stretch."""
+    lo, hi = stretch(record, *MIDDLE)
+    x = record["apple_x"]
+    wait = sum(p.get("wait", 0.0) for p in record["picks"] if lo <= x[p["apple"]] < hi)
+    n_arms = record["job"]["n_arms"]
+    return wait / (n_arms * rates(record).seconds)
+
+
+def separated_tables(records, main_records, out):
+    if not records:
+        return
+    print(f"\nSEPARATED ARMS: {len(records)} runs (3 arms 2 m apart, a bin each)")
+    print("  apples per minute and picked share; paired by row against the joint schedule")
+    print("  with the arms overlapping (0.8 m apart)")
+    overlap = {
+        (r["job"]["speed"], r["job"]["row_seed"]): r
+        for r in main_records
+        if r["job"]["method"] == "joint schedule" and r["job"]["vehicle"] == "continuous"
+    }
+    res = {}
+    for v in sorted({r["job"]["speed"] for r in records}):
+        got = [r for r in records if r["job"]["speed"] == v]
+        apm = interval([rates(r).apples_per_minute for r in got])
+        share = np.mean([rates(r).picked_share for r in got])
+        d = [
+            rates(r).apples_per_minute - rates(overlap[(v, r["job"]["row_seed"])]).apples_per_minute
+            for r in got
+            if (v, r["job"]["row_seed"]) in overlap
+        ]
+        diff = interval(d)
+        res[v] = dict(apm=apm, share=float(share), against_overlap=diff, n=len(got))
+        print(
+            f"  {v * 100:g} cm/s: {fmt(*apm)} apples/min ({share * 100:.0f}%), "
+            f"separated - overlapping {fmt(*diff)} ({sum(x > 0 for x in d)}/{len(d)} rows)"
+        )
+    out["separated"] = res
 
 
 def stop_and_go_tables(records, out):
@@ -225,15 +289,23 @@ def main():
     out = {}
     main_records, errors = load("main")
     sg_records, sg_errors = load("stop-and-go")
+    sep_records, sep_errors = load("separated")
     side_records, side_errors = load("side")
-    for name, errs in (("main", errors), ("stop-and-go", sg_errors), ("side", side_errors)):
+    named = (
+        ("main", errors),
+        ("stop-and-go", sg_errors),
+        ("separated", sep_errors),
+        ("side", side_errors),
+    )
+    for name, errs in named:
         if errs:
             print(f"!! {name}: {len(errs)} failed runs: {errs[:5]}")
     if main_records:
         main_tables(main_records, out)
     stop_and_go_tables(sg_records, out)
+    separated_tables(sep_records, main_records, out)
     side_tables(side_records, out)
-    safety_and_cost(main_records + sg_records + side_records, out)
+    safety_and_cost(main_records + sg_records + sep_records + side_records, out)
     if args.json:
         with open(args.json, "w") as f:
             json.dump(out, f, indent=1, default=float)

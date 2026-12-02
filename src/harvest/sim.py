@@ -138,8 +138,15 @@ class RunSettings:
     # How the arms share the wall: "take turns" (ours), "joint schedule" (ours: the next
     # trips of all free arms chosen together, planners/joint.py), or a baseline: "fixed zones",
     # "interlock", "wait outside" (planners/zones.py), "obstacle blind" (ours, planned as
-    # if there were no branches; an arm that touches one stops and backs out).
+    # if there were no branches; an arm that touches one stops and backs out), "check each
+    # trip" (take turns choosing apples by the windows that ignore the branches, with every
+    # motion checked against them, as a planner without pick windows would).
     method: str = "take turns"
+    # Check each trip: a mode (apple, approach direction, posture) whose trip failed for
+    # want of a way past the branches is not tried again until the vehicle has moved this
+    # far (decided 2026-12-01: shorter than 90% of the open stretches a mode has between
+    # branches, measured on 10 rows; most blocked stretches are longer, median 26 cm).
+    retry_distance: float = 0.05  # m
     # "continuous" (at `speed`) or "stop and go" (vehicle.py; `speed` is then unused).
     vehicle: str = "continuous"
     drive_speed: float = 0.3  # stop and go: between stops (m/s)
@@ -175,6 +182,9 @@ class PickRecord:
     t_hit: float | None = None
     stop_cause: str | None = None
     t_planned: float | None = None  # when the trip was committed (its plan was ready)
+    # How long the trip waited for other arms (s): its landing put off to stay clear of
+    # them, plus any time held at the edge of the strip (wait outside).
+    wait: float = 0.0
 
 
 @dataclass
@@ -254,7 +264,7 @@ class RunResult:
             else:  # lying in the bin, which moves with the vehicle
                 # Where it lands, below the arm's drop spot, on the arm's share of the bin.
                 bx, by, bz = layout.bin_size
-                share = bx / layout.n_arms
+                share = bx if layout.bin_per_arm else bx / layout.n_arms
                 rng = np.random.default_rng([self.settings.seed, p.apple])
                 spot = rng.uniform(
                     [-share / 2 + 0.06, -by / 2 + 0.06], [share / 2 - 0.06, by / 2 - 0.06]
@@ -346,7 +356,10 @@ class _Harvest:
         if settings.method == "fixed zones":
             windows = clip_to_zones(windows, scene.row, scene.layout)
         self.blind = settings.method == "obstacle blind"
-        if self.blind:  # it believes the windows that ignore the branches
+        # Check each trip: chooses apples by the windows that ignore the branches, like
+        # obstacle blind, but plans and checks every motion against them (`sees` below).
+        self.check_each = settings.method == "check each trip"
+        if self.blind or self.check_each:  # it believes the windows that ignore the branches
             windows = RowWindows(
                 windows.n_apples, windows.arms, windows.settings, windows.blind, windows.blind
             )
@@ -373,6 +386,9 @@ class _Harvest:
                 parks=parking_configurations(alone, a),
                 idle_limit=idle_limit_y(scene),
                 park_after_trips=settings.park_after_trips,
+                # Its windows do not vouch for the pull (the cup on the apple while the
+                # vehicle drives on), so the pull is replayed against the row as well.
+                check_pull=self.check_each,
             )
         self.res = Reservations(
             scene, {a: Timeline(a, self.kits[a].q_default, 0.0) for a in self.arms}
@@ -380,6 +396,8 @@ class _Harvest:
         # Obstacle blind: what really happens when a plan meets a branch.
         self.touch = {a: CollisionChecker(scene, arms=[a], touch=True) for a in self.arms}
         self.pending_hits: dict[int, dict[int, float]] = {a: {} for a in self.arms}
+        # Check each trip: modes whose trip failed, with the vehicle position then.
+        self.failed: dict[int, dict[tuple[int, int, int], float]] = {a: {} for a in self.arms}
         self._hit_tokens = 0
         # Parking moves are checked against the real row in every method: they are rare,
         # both their ends are out of the branches' reach, and a blind park would pass
@@ -731,17 +749,25 @@ class _Harvest:
         out = self.unavailable(arm, decided)
         last_chance = self.spread_out(arm, self.last_chance(out, decided), decided, out)
         kit = self.kits[arm]
+        x_ready = self.vx(t_ready)
+        failed = self.failed[arm]
+
+        def failed_lately(w):  # check each trip: a mode whose trip failed just now
+            x = failed.get((w.apple, w.direction, w.branch))
+            return x is not None and x_ready < x + settings.retry_distance - 1e-12
+
         candidates = rank_candidates(
             self.windows,
             arm,
             out,
-            self.vx(t_ready),
+            x_ready,
             self.travel,
             settings.lookahead,
             settings.max_apples,
             frozenset(kit.releases),
             x_seen=self.vx(decided),
             last_chance=last_chance,
+            skip=failed_lately if self.check_each else None,
         )
         decision = Decision(None)
         options = []
@@ -753,6 +779,7 @@ class _Harvest:
             for c in modes:
                 if decision.tried >= settings.max_trip_plans:
                     break
+                clashes = len(decision.clashes)
                 plan = clear_trip(
                     self.scene,
                     kit,
@@ -770,6 +797,10 @@ class _Harvest:
                 )
                 if plan is not None:
                     break
+                if self.check_each and len(decision.clashes) == clashes:
+                    # No other arm was in the way, so the branches (or reach) were: the
+                    # next try at this mode waits until the vehicle has moved on a little.
+                    failed[(c.apple, c.window.direction, c.window.branch)] = x_ready
             if plan is None:
                 continue
             options.append((plan, last_chance.get(apple, modes[0].deadline_x)))
@@ -1062,6 +1093,8 @@ class _Harvest:
             plan.t_reserved,
             t_depart=plan.depart,
             t_planned=self.planner_free,  # every commit follows the job that planned it
+            wait=plan.delay
+            + sum(s.traj.duration for s in plan.segments if s.kind == "wait at edge"),
         )
         self.picks.append(record)
         self.planned_from[id(record)] = planned_from
@@ -1159,6 +1192,9 @@ class _Harvest:
         (_call_off_unstarted). If motion under way would now come too close, that arm stops
         too, just before, and backs out the same way (its pick fails as well): what a
         cell's safety system would do.
+
+        If retracing stays blocked (another arm waits, or stands stopped, where the trip
+        passed), the arm plans a new way to its parking pose instead (_recover).
         """
         record, token, t_hit = data
         if self.pending_hits[arm].pop(token, None) is None:
@@ -1185,7 +1221,8 @@ class _Harvest:
                     self._stop(other, current, t_stop, "stopped")
             self._back_out(arm, record, t_hit, max_wait=self._others_busy(arm, t_hit))
         if self.res.clash(self.res[arm], t_hit, strict=True) is not None:
-            raise RuntimeError(f"arm {arm} cannot back out after touching a branch")
+            if not self._recover(arm, t_hit):
+                raise RuntimeError(f"arm {arm} cannot back out after touching a branch")
         self.counts["time lost to hits"] += self.res[arm].end - record.t_depart
 
     def _trip_at(self, arm: int, t: float) -> PickRecord | None:
@@ -1285,6 +1322,40 @@ class _Harvest:
             if self.res.clash(candidate, t_stop, strict=True) is None:
                 break
         self.res.timelines[arm] = candidate
+
+    def _recover(self, arm: int, t_stop: float) -> bool:
+        """Retracing the trip stays blocked after a touch: another arm waits, or stands
+        stopped after a touch of its own, where the trip passed (found in the sweep,
+        2026-12-02: two of 95 runs stopped here). The arm plans a new way from where it
+        stopped to a parking pose instead, in the vehicle frame like everything obstacle
+        blind plans, and sets off at the earliest delay step at which it stays clear of the
+        other arms (true clearance). As for backing out, touches on the way are not counted.
+        Only reached where the run used to stop with an error, so no finished run changes.
+        """
+        kit = self.kits[arm]
+        timeline = self.res[arm].until(t_stop)
+        q_stop = timeline.final_q
+        goals = [nearest_copy(kit.q_park, q_stop)]
+        goals += [nearest_copy(q, q_stop) for q in kit.parks.values()]
+        steps = int(round(self._others_busy(arm, t_stop) / self.settings.delay_step))
+        for goal in goals:
+            for _ in range(self.settings.trip.attempts):
+                traj = kit.planner.plan(q_stop, goal, 0.0, self.plan_rng())
+                if traj is None:
+                    continue
+                for k in range(steps + 1):
+                    wait = k * self.settings.delay_step
+                    segments = []
+                    if wait > 0:
+                        hold = JointTrajectory.hold(q_stop, t_stop, t_stop + wait)
+                        segments.append(Segment("stopped", hold))
+                    segments.append(Segment("recover", traj.shifted(t_stop + wait)))
+                    candidate = timeline.extended(segments)
+                    if self.res.clash(candidate, t_stop, strict=True) is None:
+                        self.res.timelines[arm] = candidate
+                        self.counts["new ways back after a touch"] += 1
+                        return True
+        return False
 
     @staticmethod
     def _release_options(kit: ArmKit, branch: int):

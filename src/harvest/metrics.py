@@ -54,7 +54,12 @@ def _counts(record: dict, lo: float, hi: float) -> tuple[int, int]:
     reachable = np.asarray(record["reachable"], dtype=bool)
     picked = np.asarray(record["picked"], dtype=bool)
     inside = (x >= lo) & (x < hi)
-    if np.any(picked & ~reachable):
+    # "Reachable" keeps the 2 cm clearance from branches. Obstacle blind stops only at a
+    # touch, so it can pick an apple no careful arm reaches by passing closer (1-3 per run
+    # in the sweep, 2026-12-02): it counts as picked, and the denominator stays the same
+    # for every method on the row. For any other method it would be a bug.
+    method = record.get("job", {}).get("method")
+    if method != "obstacle blind" and np.any(picked & ~reachable):
         raise ValueError("an apple was picked that no arm could reach")
     return int(np.sum(inside & reachable)), int(np.sum(inside & picked))
 

@@ -101,11 +101,25 @@ class HarvesterLayout:
     clearance: float = 0.02  # required gap between arm and obstacles / vehicle
     planning_buffer: float = 0.003  # extra room kept when choosing what to try
     tool: ToolConfig = ToolConfig()
+    # A bin of its own behind each arm, one share long (separated arms, docs/plan.md, added
+    # 2026-12-01): arms too far apart to share a bin, as on a machine built that way. With
+    # arms 2 m apart the shared bin in the middle is out of the outer arms' reach.
+    bin_per_arm: bool = False
 
     @property
     def bin_size(self) -> tuple[float, float, float]:
-        """Along the row, across, height (m)."""
-        return (self.bin_share * self.n_arms, self.bin_depth, self.bin_height)
+        """One bin: along the row, across, height (m)."""
+        along = self.bin_share if self.bin_per_arm else self.bin_share * self.n_arms
+        return (along, self.bin_depth, self.bin_height)
+
+    def bin_centers(self) -> list[np.ndarray]:
+        """Centre of each bin's opening (the rim) in the vehicle frame: the shared bin, or
+        one behind each arm, front arm first."""
+        if not self.bin_per_arm:
+            return [self.bin_center]
+        return [
+            self.bin_center + np.array([self.arm_mount(a)[0], 0.0, 0.0]) for a in range(self.n_arms)
+        ]
 
     def arm_mount(self, arm: int) -> np.ndarray:
         """Base position of arm `arm` in the vehicle frame. Arm 0 is the front one (+x)."""
@@ -129,7 +143,9 @@ class HarvesterLayout:
 
     @property
     def bin_center(self) -> np.ndarray:
-        """Centre of the bin's opening (the rim) in the vehicle frame."""
+        """Centre of the bin's opening (the rim) in the vehicle frame. With a bin per arm,
+        the middle of the line of bins (each bin is at this height and distance from the
+        wall; see bin_centers)."""
         return np.array(
             [0.0, -self.base_distance - self.bin_offset, self.deck_height + self.bin_size[2]]
         )
@@ -140,9 +156,12 @@ class HarvesterLayout:
         Each arm drops over its own share of the bin: the bin's length is split evenly
         between the arms, front arm frontmost, and the arm drops over the middle of its
         share. With two arms that is 15 cm either side of the bin's centre, so the arms
-        rarely meet at the bin (the arm-to-arm check covers the times they do).
+        rarely meet at the bin (the arm-to-arm check covers the times they do). With a bin
+        per arm, over the middle of its own bin, straight behind its base.
         """
-        self.arm_mount(arm)  # validates the index
+        mount = self.arm_mount(arm)  # validates the index
+        if self.bin_per_arm:
+            return self.bin_center + np.array([mount[0], 0.0, self.drop_height])
         share = self.bin_size[0] / self.n_arms
         x = ((self.n_arms - 1) / 2 - arm) * share
         return self.bin_center + np.array([x, 0.0, self.drop_height])
@@ -417,25 +436,27 @@ def build_scene(
             )
     bx, by, bz = layout.bin_size
     wall = 0.01
-    rim = layout.bin_center
     bin_parts = {
-        "bin_floor": ([bx / 2, by / 2, wall / 2], [0, 0, -bz + wall / 2]),
-        "bin_front": ([bx / 2, wall / 2, bz / 2], [0, by / 2 - wall / 2, -bz / 2]),
-        "bin_back": ([bx / 2, wall / 2, bz / 2], [0, -by / 2 + wall / 2, -bz / 2]),
-        "bin_left": ([wall / 2, by / 2, bz / 2], [bx / 2 - wall / 2, 0, -bz / 2]),
-        "bin_right": ([wall / 2, by / 2, bz / 2], [-bx / 2 + wall / 2, 0, -bz / 2]),
+        "floor": ([bx / 2, by / 2, wall / 2], [0, 0, -bz + wall / 2]),
+        "front": ([bx / 2, wall / 2, bz / 2], [0, by / 2 - wall / 2, -bz / 2]),
+        "back": ([bx / 2, wall / 2, bz / 2], [0, -by / 2 + wall / 2, -bz / 2]),
+        "left": ([wall / 2, by / 2, bz / 2], [bx / 2 - wall / 2, 0, -bz / 2]),
+        "right": ([wall / 2, by / 2, bz / 2], [-bx / 2 + wall / 2, 0, -bz / 2]),
     }
-    for name, (size, offset) in bin_parts.items():
-        vehicle.add_geom(
-            name=name,
-            type=mujoco.mjtGeom.mjGEOM_BOX,
-            size=size,
-            pos=rim + np.array(offset),
-            rgba=[0.55, 0.40, 0.25, 1],
-            contype=VEHICLE,
-            conaffinity=0,
-            margin=clearance,
-        )
+    rims = layout.bin_centers()
+    for k, rim in enumerate(rims):
+        prefix = "bin" if len(rims) == 1 and not layout.bin_per_arm else f"bin{k}"
+        for part, (size, offset) in bin_parts.items():
+            vehicle.add_geom(
+                name=f"{prefix}_{part}",
+                type=mujoco.mjtGeom.mjGEOM_BOX,
+                size=size,
+                pos=rim + np.array(offset),
+                rgba=[0.55, 0.40, 0.25, 1],
+                contype=VEHICLE,
+                conaffinity=0,
+                margin=clearance,
+            )
     cam_pos = np.array([0.0, -3.4, 2.6])
     vehicle.add_camera(name="chase", pos=cam_pos, quat=_look_at(cam_pos, [0.0, 0.0, 1.4]), fovy=55)
     cam_pos = np.array([1.2, -2.2, 3.2])

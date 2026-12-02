@@ -140,6 +140,10 @@ def test_a_record_holds_every_apple_and_agrees_with_the_run(tiny):
     assert all(r for r, p in zip(record["reachable"], record["picked"], strict=True) if p)
     picks = [p for p in record["picks"] if p["outcome"] == "picked"]
     assert sorted(p["apple"] for p in picks) == [a for a in range(n) if record["picked"][a]]
+    # Each trip keeps its mode (approach direction, IK posture) and its wait for other arms.
+    for p in record["picks"]:
+        assert 0 <= p["direction"] < 5 and 0 <= p["branch"] < 8
+        assert p["wait"] >= 0.0
     assert summary["closest arm gap"] >= job.layout().clearance - 0.002
     whole = middle_rates(record, -1.0, job.row_length + 1.0)
     assert whole.picked == summary["picked"] and whole.reachable == summary["reachable"]

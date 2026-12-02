@@ -101,9 +101,11 @@ competing methods, not straw men.
 | Method | What it does | Follows |
 |---|---|---|
 | Fixed zones | The zones split at the midpoint between the arms, on the vehicle: the front arm picks only in front of it, the rear arm only behind it, so apples the front arm misses pass to the rear arm. Done by cutting each arm's pick windows where the apple crosses the midpoint (the pull and retreat must fit before it does). The arm-to-arm check still runs (both arms can work right at the midpoint), so the only difference from ours is that sharing is forbidden. | Zhang 2025; Zhu & Vougioukas 2026 |
-| Interlock zone | The shared strip (the stretch of wall both arms' cups can reach) is locked by whichever arm plans into it first; the other arm can't plan a trip into it until it is free, and picks something else. An arm holds the lock while its cup is in the strip, plus 0.5 s before and after (decided 2026-11-29). The cup counts as in the strip when it is within the strip along the row and closer to the wall than an idle arm may come, so the bin is never part of it. | Industry practice |
+| Separated arms | The same 3 arms 2.0 m apart instead of 0.8 m, so they cannot reach each other: one arm's cup reaches ±0.91 m along the row (measured from the layout, without branches), so 1.82 m would just touch; the rest is room for the cup, a carried apple and the 2 cm gap. Each arm drops into its own bin behind it, as a machine with separated arms would (the shared bin in the middle is out of the outer arms' reach). Planned with the joint schedule; with nothing shared, every method behaves the same. Continuous driving only. On a moving vehicle every apple still passes every arm, so spacing costs no reach, only machine length: 5.0 m instead of 2.6 m (outer bases plus 0.5 m of deck each end). Added 2026-12-01 evening (the user): the obvious question "why not space the arms apart?". 3 arms, like every other run (the user, for consistency); 2 separated arms at about the same machine length (3.0 m) and one arm alone were considered and not run. | The physical version of keeping arms apart: Zhang 2025; Zhu & Vougioukas 2026 |
+| Interlock zone (**dropped from the sweep 2026-12-01 evening**, the user: no paper behind it, and it shares wait outside's lock, differing only in what a locked-out arm does; still in the code) | The shared strip (the stretch of wall both arms' cups can reach) is locked by whichever arm plans into it first; the other arm can't plan a trip into it until it is free, and picks something else. An arm holds the lock while its cup is in the strip, plus 0.5 s before and after (decided 2026-11-29). The cup counts as in the strip when it is within the strip along the row and closer to the wall than an idle arm may come, so the bin is never part of it. | Industry practice |
 | Wait outside the shared zone | Arms share the strip; an arm sets off anyway and waits at the strip's edge until the other leaves. On a moving vehicle the branches slide past an arm that holds still, so it waits at a fixed pose per arm just outside the strip and back from the wall (cup 5 cm past the strip's edge, 42 cm from the wall plane, whole arm out of the branches' reach), then goes in (decided 2026-11-29). The lock is the same as for interlock. | Lu 2026's rules; Liu 2026 |
 | Obstacle-blind | Our planner, but it plans as if there were no obstacles. When a trip would touch an obstacle, the arm stops at the moment of contact (like a real arm's protective stop), backs out the way it came and goes home; the pick fails, and the hit and the lost time are recorded. Backing out retraces the path in reverse, at the same pace, to where the trip started; an apple it held is lost, and touches while retracing are not counted again (decided 2026-11-29). How (M2c-2): its plans (windows, transits, way back) ignore the row; each committed motion is replayed against the real row, and the first *touch* of the arm or tool (no clearance) is when it stops. A carried apple brushing a branch is not a touch, as for our planner. Nobody knows about a hit before it happens, so the other arm has planned around where this one was going to be: if its motion would now come too close to the stopped arm, it stops too, just before, and backs out the same way (its pick fails as well), as a cell's safety system would. An idle arm in the way parks. A trip already committed to follow (planned during the way back) is called off, and its apple is open again. Parking moves are checked against the real row in every method: they are rare, both their ends are out of the branches' reach, and a blind park has no pick to fail. | The no-branch assumption of Zhu & Vougioukas 2026 |
+| Check each trip | Our planner (take turns, like obstacle blind) and every motion checked against the branches, as any real planner does, but the apples are chosen by the windows that ignore the branches: it does not know when branches close or split an apple's window, and finds out only when a planned trip fails its check; it then tries another apple, and the failed tries cost planning time. It never touches a branch. How (built 2026-12-01): `RunSettings.method = "check each trip"`; the scheduler gets the windows without branches (as obstacle blind), planning and every replay see the branches (as take turns), and the pull is replayed against the row too (`ArmKit.check_pull`; pick windows vouch for the pull in every other method). A mode whose trip failed with no other arm in the way is not tried again until the vehicle has moved `retry_distance` = 5 cm: measured on 10 rows, a mode's open stretches between branches are longer than 6 cm in 90% of cases and its blocked stretches have a median of 26 cm, so 5 cm misses few openings at the cost of some retries on long blockages. Added 2026-12-01 evening (the user, on the agent's recommendation): obstacle blind alone shows only that checking for collisions helps, which nobody doubts; this tests whether the pick windows help beyond checking each trip, which is contribution 1's claim. With obstacle blind, it is compared with take turns (the same coordination), so only the windows differ. | Obstacle-aware planning for one arm (Bac 2016); collision-checked planners such as MoveIt |
 | Stop-and-go | The vehicle stops, the arms pick everything in reach, then it moves on. Each step is sized so the stops together cover the wall the arms can reach, with no gaps: the shortest stretch both arms cover together at any fruit height, 2.19 m for the default layout (computed from the layout, without branches); it drives 0.3 m/s between stops, easing in and out at 0.3 m/s² (decided 2026-11-29). The arms wait over the bin while it drives. How (M2c-2): the first stop puts the first apple at the front edge of the covered stretch; at each stop the arms plan as usual with the vehicle parked (windows open at the stop never close), and the vehicle drives on once both arms are done and back over the bin. Its speed is the distance from the first to the last stop over the whole time. It is a vehicle mode that works with any coordination method; the main comparison uses ours. | Liu 2026 (0.8 m steps); "move-stop-harvest" noted in Zhang 2025 |
 | **Ours (take turns)** | Obstacle-aware windows plus timing coordination of the arms and the shared bin; either arm may take any apple | — |
 | **Ours (joint schedule)** | Take turns, but the next trips of all arms that have not set off are chosen together, so that they work apart (see below) | Lu 2026, Liu 2026, Zhu & Vougioukas 2026 (assigning fruit to all arms together) |
@@ -335,12 +337,15 @@ settings produced the first drop caused by the other arm.
 
 ## Metrics
 
-- **Headline:** apples picked per minute against vehicle speed, for every method;
+- **Headline:** apples picked per minute at each of the two speeds (1.5 and 3 cm/s), for
+  every method;
   stop-and-go, whose speed is not a setting, is one point per row (decided
   2026-11-30: with 30 apples per metre the arms cannot pick everything, so the
   rate is the clearest comparison).
-- **Second:** the fastest vehicle speed at which ≥95% of *reachable* apples are
-  picked (as in Pueyo Svoboda 2024 and Zhu & Vougioukas 2026). Read off each row's speed
+- **Picked share** of reachable apples at each speed. *The 95% speed was dropped
+  2026-12-01 evening (the user, with the cut to two speeds: a speed curve needs more
+  speeds); cited in related work only.* Was: the fastest vehicle speed at which ≥95% of
+  *reachable* apples are picked (as in Pueyo Svoboda 2024 and Zhu & Vougioukas 2026). Read off each row's speed
   curve: every row already runs at several speeds for the headline, the grid includes one
   slow speed, and the speed where the picked share crosses 95% is interpolated (between
   the two speeds either side of it); if even the slowest speed falls short, it is reported
@@ -360,10 +365,18 @@ settings produced the first drop caused by the other arm.
   from a few long rows: where the picked share along the row is flat.
 - Arm idle time, planning time per decision, and the closest arm-to-arm
   distance (a safety check).
+- **Waiting for other arms** (added 2026-12-01, as Lu 2026 and Liu 2026 report it): each
+  trip's record keeps how long it waited for other arms (its landing put off, plus time
+  held at the strip's edge).
+- **The mode of every pick** (added 2026-12-01): approach direction and IK posture, so the
+  paper can show how the pick windows win apples back (an open mode, the later part of a
+  split window, or the apple left to the rear arm).
 - How often obstacles block apples or shrink or split their pick windows,
   overall and per mode.
-- How far obstacle-blind planning overestimates the safe speed, and how many of
-  its planned picks fail.
+- What obstacle-blind planning promises against what it delivers, at each speed: the
+  apples it set off for (as if every trip had worked) against those it picked, and how
+  many of its planned picks fail (was: how far it overestimates the safe speed, which
+  needed the 95% speed).
 
 ## Experiment sweep
 
@@ -372,11 +385,13 @@ Decided 2026-12-01 (question round on the compute budget):
 | Choice | Decision |
 |---|---|
 | Machine | The user's 24-core computer, day and night, about 22 runs at once. One set of runs takes 1-2 days; two sets: v1 for the draft (Dec 10), final (Dec 16). |
-| Row ends | Measure the middle of the row only (see Metrics). After the pilot (2026-12-01): **10 rows of 10 m**, measured from 1 m to 9 m. |
-| 95% speed | Read off each row's speed curve; no bisection. |
+| Row ends | Measure the middle of the row only (see Metrics). After the pilot (2026-12-01): **5 rows of 10 m** (seeds 100-104; was 10 rows, cut 2026-12-01 evening by the user), measured from 1 m to 9 m. |
+| 95% speed | **Dropped 2026-12-01 evening** with the cut to two speeds (was: read off each row's speed curve). |
 | Shape | **Main** comparison plus **side sweeps** that change one thing at a time. |
-| Main | All 6 methods (take turns, joint schedule, fixed zones, interlock, wait outside, obstacle blind); 3 arms, typical branches, 0.8 m spacing; speeds **1.25, 1.5, 2 and 3 cm/s** (5 cm/s cut 2026-12-01 evening); 10 rows of 10 m (240 runs; was 20 rows, changed after the pilot). |
-| Stop-and-go | Every method, on the main setting's 10 rows, with stops tiling the reach (2.99 m for 3 arms, as decided 2026-11-29): 60 runs. A half-step variant (each apple seen from two stops) was added after the pilot and cut again 2026-12-01 evening. Tests contribution 2 directly: do rules found on parked robots (interlock, wait outside; Lu 2026) rank the same when the vehicle keeps moving? |
+| Main | 5 methods (take turns, joint schedule, fixed zones, wait outside, obstacle blind; interlock dropped 2026-12-01 evening); 3 arms, typical branches, 0.8 m spacing; speeds **1.5 and 3 cm/s** (decided 2026-12-01 evening, the user: two speeds are enough; at 1.5 cm/s the arms nearly keep up, about stop-and-go's average pace, so stopping and moving compare at a matching speed; at 3 cm/s they cannot, where coordination and pick windows matter most; the pilot: joint schedule and fixed zones equal at 1 cm/s, +7.5% at 3 cm/s. Was 1.25, 1.5, 2 and 3; 5 cm/s cut earlier the same evening); **5 rows** of 10 m, seeds 100-104, the first five fresh seeds, fixed before any result (50 runs; was 20 rows, then 10 after the pilot; cut to 5 on 2026-12-01 evening by the user. What it costs, from the pilot's 4 rows at 3 cm/s: joint schedule vs fixed zones +7.5% per row, spread 4.8%, so ±5.9% with 5 rows against ±3.4% with 10; gaps under about 6% may come out too close to call). |
+| Stop-and-go | Every method, on the main setting's 5 rows, with stops tiling the reach (2.99 m for 3 arms, as decided 2026-11-29): 25 runs. A half-step variant (each apple seen from two stops) was added after the pilot and cut again 2026-12-01 evening. Tests contribution 2 directly: do rules found on parked robots (wait outside, Lu 2026; fixed zones) rank the same when the vehicle keeps moving? |
+| Separated arms | **Added 2026-12-01 evening (the user):** the joint schedule with the 3 arms 2.0 m apart and a bin per arm (see "Methods compared"), on the main rows and speeds: 10 runs (`experiments.separated()`; `HarvesterLayout.bin_per_arm`). |
+| Check each trip | **Added 2026-12-01 evening (the user):** the main rows and speeds, 3 arms at 0.8 m: 10 runs, part of `main` (not in stop-and-go). All sets together (main, stop-and-go and these two; 95 runs): about 3 h on the runner's estimate, which ran high (one finished run took 60 min against 1.9 h estimated). |
 | Side sweeps | **Cut 2026-12-01 evening** (8 pages leave no room; `experiments.side()` stays, unrun). Were: one change at a time: 2 arms; sparse and dense branches; arm spacing 0.6 m and 1.0 m. Methods by role: joint schedule and take turns (ours), fixed zones (contribution 2: how moving harvesters keep arms apart), obstacle blind (contribution 1: its overestimate should grow with branch density). 2 speeds, 5 rows of 10 m (about 200 runs). If the arms cannot park clear of each other at 0.6 m, the user is told first. |
 | Planner speed | **Sped up first** (decided after the pilot, 2026-12-01: the pilot showed runs in the middle of a long row are 2-3x slower than the short-row batches the first estimate came from, so one set is about 2 days of the machine, not 1). Easy wins only, aiming at ~1.3x; the tests and a paired check that results hold come before the sweep. (The first answer, from the wrong estimate, was no speed-up.) A profile of one run spreads the time over collision checks (~1/3), shortening paths, following the apple with IK, timing with TOPP-RA and arm-to-arm checks, so no single fix gains much. The i7-13700K's 24 threads (8 fast cores with two threads each, 8 slower cores) give about 15 cores' worth with 22 runs at once. |
 | PRs | M3a: the obstacle-blind fix, metrics over the middle, the parallel runner (seeded, resumable, each row's pick windows cached), a pilot on long rows choosing the stretch, row length and 5 speeds (shown to the user before the sweep). M3b: the main sweep and stop-and-go, first plots in paper/figures/. Side sweeps in M4. |
@@ -466,6 +481,42 @@ Long experiments run from a frozen copy of the last commit (`run_experiment.py
 loaded is the code the experiment started with, so editing during a sweep cannot mix
 versions.
 
+### Final sweep (2026-12-01 evening to 2026-12-02)
+
+95 runs from commit bb1233e (main 60, stop-and-go 25, separated 10), about 3.2 h on the
+machine (the runner's estimates ran about twice too high). Records: results/experiments/
+{main,stop-and-go,separated}/runs/; the report: `scripts/sweep_report.py`; backup:
+~/ME570-backups/sweep-final-84278d1-2026-12-02.tar.gz.
+
+- **Three obstacle-blind runs stopped with errors**, two bugs in what it does after a
+  touch, older than the sweep: (1) a departure 0.78 us after the arm was ready left a gap
+  no timeline accepts (`plan_outbound` held only for gaps over 1e-6 s, timelines accept
+  1e-9 s); (2) retracing a trip after a touch stayed blocked by an arm parked, or stopped
+  after its own touch, where the trip passed. Fixed in 303f4b0 and 84278d1: the threshold
+  is 1e-9 s, and a blocked arm plans a new way to a parking pose (`_recover`). Both act
+  only where runs used to stop. **All 15 obstacle-blind runs were rerun** from 84278d1
+  (`run_experiment.py --method "obstacle blind" --rerun-stale`): the 12 that had finished
+  came out identical, and so did two stop-and-go runs of other methods (joint schedule,
+  take turns, row 102). The report accepts obstacle blind's records from the fixed code
+  (`RERUN_METHODS`); every other method's come from bb1233e.
+- **Obstacle blind picks a few apples no careful arm reaches** (1-3 per run): it stops only
+  at a touch, so it can pass closer than 2 cm. They count as picked; the denominator stays
+  the row's reachable apples, the same for every method (`metrics._counts`).
+- **Separated arms** never came closer than 17.8 cm and never waited for each other.
+- **In stop-and-go the joint schedule is take turns**: joint decisions run only while the
+  vehicle moves (`next_trip`), so the two give identical records there.
+- Every method kept the arms 2 cm apart (to the 2 mm the check allows) and, except obstacle
+  blind, never touched a branch.
+
+**How the paper argues claim 1 (decided 2026-12-02, the user, on the agent's
+recommendation):** both halves, stated as the data show them. (1) Ignoring branches
+promises picks the arms cannot deliver: obstacle blind delivers about 60% of the apples it
+sets off for. (2) Pick windows get as many apples as checking every trip, with about half
+the planning effort (median real planning time per decision 1.35 s for take turns
+against 2.6 s for check each trip; apples per minute within the noise). The simulation
+charges a fixed 0.3 s per decision, so planning effort shows in real planning time, not
+in apples per minute; the paper says so.
+
 ## Sim-only simplifications (state them in the paper)
 
 Kinematic arms; instant suction contact; exact apple positions (no leaves
@@ -514,7 +565,7 @@ are cut; main (6 methods x 4 speeds x 10 rows) and full-step stop-and-go remain,
 10 h. **Figures (from the same decision, via the second session):** the main figure shows
 4 methods, the joint schedule (ours), fixed zones (the strongest baseline), wait outside
 (Lu 2026's rule, which contribution 2 tests) and obstacle blind (contribution 1); take turns
-and interlock go in the results table or get a sentence each; one clip of the joint
+goes in the results table or gets a sentence (interlock was dropped from the sweep the same evening); one clip of the joint
 schedule instead of one per method.
 
 Cut (2026-12-01): path choices and full rerouting (the old stretch milestone) and the second

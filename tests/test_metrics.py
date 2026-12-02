@@ -45,6 +45,18 @@ def test_only_reachable_apples_inside_the_stretch_count():
 def test_an_apple_picked_that_no_arm_could_reach_is_an_error():
     with pytest.raises(ValueError, match="no arm could reach"):
         middle_rates(record([3.0], [False], [True], CONTINUOUS), 2.0, 6.0)
+    for method in ("take turns", "check each trip", "joint schedule"):
+        with pytest.raises(ValueError, match="no arm could reach"):
+            rec = record([3.0], [False], [True], CONTINUOUS) | {"job": {"method": method}}
+            middle_rates(rec, 2.0, 6.0)
+
+
+def test_obstacle_blind_may_pick_an_apple_only_by_cutting_the_clearance():
+    # It stops only at a touch, so it can reach an apple no arm reaches 2 cm clear of the
+    # branches: the apple counts as picked, the denominator stays the row's reachable ones.
+    rec = record([3.0, 4.0], [False, True], [True, True], CONTINUOUS)
+    r = middle_rates(rec | {"job": {"method": "obstacle blind"}}, 2.0, 6.0)
+    assert (r.reachable, r.picked) == (1, 2)
 
 
 def test_a_stretch_with_no_apples_has_no_share():

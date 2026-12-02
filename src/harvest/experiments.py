@@ -77,6 +77,7 @@ class Job:
     row_length: float = 6.0  # m of row with fruit
     run_seed: int | None = None  # the run's draws (pull times, planner); default row_seed
     stop_step: float = 1.0  # stop-and-go: stops this fraction of the covered stretch apart
+    bin_per_arm: bool = False  # a bin behind each arm (separated arms) instead of a shared one
 
     def __post_init__(self):
         if self.method not in METHODS:
@@ -98,8 +99,9 @@ class Job:
             pace = f"{self.speed:g}mps"
         else:
             pace = "stops" if self.stop_step == 1.0 else f"stops{self.stop_step:g}"
+        bins = "_bin-per-arm" if self.bin_per_arm else ""
         return (
-            f"{self.method}_{pace}_{self.n_arms}arms_{self.spacing:g}m_{self.branches}"
+            f"{self.method}_{pace}_{self.n_arms}arms_{self.spacing:g}m{bins}_{self.branches}"
             f"_{self.row_length:g}m_row{self.row_seed}_draw{self.run_seed}"
         ).replace(" ", "-")
 
@@ -107,7 +109,9 @@ class Job:
         return RowConfig(length=self.row_length, branches=BRANCH_DENSITIES[self.branches])
 
     def layout(self) -> HarvesterLayout:
-        return HarvesterLayout(n_arms=self.n_arms, arm_spacing=self.spacing)
+        return HarvesterLayout(
+            n_arms=self.n_arms, arm_spacing=self.spacing, bin_per_arm=self.bin_per_arm
+        )
 
     def settings(self) -> RunSettings:
         speed = RunSettings.speed if self.speed is None else self.speed
@@ -211,11 +215,14 @@ def run_record(job: Job, result: RunResult, seconds: float, windows_seconds: flo
             {
                 "arm": p.arm,
                 "apple": p.apple,
+                "direction": p.direction,  # the mode: approach direction and IK posture
+                "branch": p.branch,
                 "outcome": p.outcome,
                 "t_depart": p.t_depart,
                 "t_contact": p.t_contact,
                 "t_detach": p.t_detach,
                 "t_release": p.t_release,
+                "wait": p.wait,  # waited for other arms (s)
             }
             for p in result.picks
         ],
@@ -282,6 +289,7 @@ SLOWDOWN = {
     "interlock": 11.0 / SPEED_UP,
     "wait outside": 11.0 / SPEED_UP,
     "obstacle blind": 9.0 / SPEED_UP,
+    "check each trip": 24.0 / SPEED_UP,  # twice take turns on a 2 m row (failed tries)
 }
 STOP_AND_GO_SECONDS_PER_M = 75.0  # pilot: ~1000 s of simulated time per 13.4 m of driving
 
@@ -391,33 +399,62 @@ def pilot() -> list[Job]:
     return jobs
 
 
-# Rows never used for tuning or the pilot (tuning: 1-9; pilot: 200-203).
-MAIN_ROWS = range(100, 110)
+# Rows never used for tuning or the pilot (tuning: 1-9; pilot: 200-203). Five rows, seeds
+# 100-104, fixed before any result (the user, 2026-12-01 evening; was 10).
+MAIN_ROWS = range(100, 105)
 SIDE_ROWS = range(100, 105)
-# m/s, chosen from the pilot; 5 cm/s was cut 2026-12-01 (the user: a shorter sweep)
-SPEEDS = (0.0125, 0.015, 0.02, 0.03)
+# m/s: two speeds (the user, 2026-12-01 evening): the arms nearly keep up at 1.5 cm/s and
+# cannot at 3 cm/s (the pilot). Was 1.25, 1.5, 2 and 3 cm/s (and 5, cut earlier).
+SPEEDS = (0.015, 0.03)
 SIDE_SPEEDS = (0.015, 0.03)
 ROW_LENGTH = 10.0
 MIDDLE = (1.0, 1.0)  # m left out at the start and the end of the row (the pilot)
 SIDE_METHODS = ("joint schedule", "take turns", "fixed zones", "obstacle blind")
+# The methods the paper's sweep runs: interlock was dropped 2026-12-01 (the user: no paper
+# behind it, and it shares wait outside's lock); it stays in the code, unrun. Check each
+# trip (added the same evening) runs while driving only.
+SWEEP_METHODS = tuple(m for m in METHODS if m != "interlock")
+STOP_AND_GO_METHODS = tuple(m for m in SWEEP_METHODS if m != "check each trip")
+# Separated arms (added 2026-12-01): the same 3 arms 2 m apart, so their reaches never
+# overlap (one arm's cup reaches 0.91 m either way along the row), with a bin each.
+SEPARATED_SPACING = 2.0
 
 
 def main() -> list[Job]:
-    """Every method at every speed: 3 arms, typical branches, 0.8 m apart (docs/plan.md)."""
+    """Every sweep method at every speed: 3 arms, typical branches, 0.8 m apart
+    (docs/plan.md)."""
     return [
         Job(method, row, speed, row_length=ROW_LENGTH)
-        for method in METHODS
+        for method in SWEEP_METHODS
         for speed in SPEEDS
         for row in MAIN_ROWS
     ]
 
 
 def stop_and_go() -> list[Job]:
-    """Every method stopping and going, with stops tiling the reach (half steps were cut
-    2026-12-01, with the side sweeps; `stop_step` still allows them)."""
+    """Every sweep method stopping and going, with stops tiling the reach (half steps were
+    cut 2026-12-01, with the side sweeps; `stop_step` still allows them)."""
     return [
         Job(method, row, None, "stop and go", row_length=ROW_LENGTH)
-        for method in METHODS
+        for method in STOP_AND_GO_METHODS
+        for row in MAIN_ROWS
+    ]
+
+
+def separated() -> list[Job]:
+    """The joint schedule with the arms too far apart to reach each other, a bin each, at
+    the main speeds and rows (docs/plan.md, "Separated arms"). With nothing shared every
+    method behaves the same; the joint schedule makes the comparison with it direct."""
+    return [
+        Job(
+            "joint schedule",
+            row,
+            speed,
+            spacing=SEPARATED_SPACING,
+            bin_per_arm=True,
+            row_length=ROW_LENGTH,
+        )
+        for speed in SPEEDS
         for row in MAIN_ROWS
     ]
 
@@ -441,4 +478,10 @@ def side() -> list[Job]:
     ]
 
 
-EXPERIMENTS = {"pilot": pilot, "main": main, "stop-and-go": stop_and_go, "side": side}
+EXPERIMENTS = {
+    "pilot": pilot,
+    "main": main,
+    "stop-and-go": stop_and_go,
+    "separated": separated,
+    "side": side,
+}

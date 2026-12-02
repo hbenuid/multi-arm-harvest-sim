@@ -312,3 +312,56 @@ def test_a_slowed_approach_still_starts_inside_the_window(monkeypatch):
     slower = 0.5 * settings.approach_time  # the first slow-down is 1.5x
     assert out.t_contact >= t_contact_min + slower - 1e-9
     assert out.approach.duration == pytest.approx(1.5 * settings.approach_time + settings.sync_time)
+
+
+def test_a_departure_a_fraction_of_a_microsecond_after_ready_still_joins_up():
+    # Regression (sweep, 2026-12-02): the arm set off 0.78 us after it was ready; with no
+    # wait in between, the trip did not join the arm's timeline (gaps over 1e-9 s are
+    # refused) and the run stopped.
+    from harvest import trips
+    from harvest.coordination import TIME_TOLERANCE, Timeline
+    from harvest.orchard import generate_row
+    from harvest.windows import compute_windows
+
+    scene = build_scene(generate_row(RowConfig(length=2.0), seed=1))
+    arm, apple = 1, 0
+    windows = compute_windows(scene, arms=[arm], apples=[apple])
+    window = max(windows.windows(apple, arm), key=lambda w: w.length)
+    settings = trips.TripSettings()
+    speed, x0 = 0.03, window.start - 0.3
+
+    def vx(t):
+        return x0 + speed * t
+
+    q_start = release_configuration(CollisionChecker(scene, arms=[arm]), arm)
+    t_contact_min = (window.start + 0.05 - x0) / speed
+
+    def outbound(t_ready):
+        return trips.plan_outbound(
+            scene,
+            TransitPlanner(scene, arm),
+            CollisionChecker(scene, arms=[arm]),
+            apple,
+            window.direction,
+            window.branch,
+            q_start,
+            t_ready,
+            t_contact_min,
+            vx,
+            speed,
+            windows.settings.standoff,
+            settings,
+            np.random.default_rng(0),
+        )
+
+    first = outbound(0.0)
+    assert first is not None
+    depart = first.transit.start
+    for gap in (5e-7, 1e-8):
+        out = outbound(depart - gap)
+        assert out.transit.start == pytest.approx(depart, abs=1e-12)  # the same plan
+        timeline = Timeline(arm, q_start, depart - gap)
+        for traj in (out.wait, out.transit, out.approach):
+            if traj is not None:
+                timeline.append(trips.Segment("x", traj))
+        assert abs(timeline.end - out.approach.end) < TIME_TOLERANCE
