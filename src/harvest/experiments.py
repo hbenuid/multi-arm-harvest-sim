@@ -391,8 +391,9 @@ def pilot() -> list[Job]:
     return jobs
 
 
-# Rows never used for tuning or the pilot (tuning: 1-9; pilot: 200-203).
-MAIN_ROWS = range(100, 110)
+# Rows never used for tuning or the pilot (tuning: 1-9; pilot: 200-203). Five rows, seeds
+# 100-104, fixed before any result (the user, 2026-12-01 evening; was 10).
+MAIN_ROWS = range(100, 105)
 SIDE_ROWS = range(100, 105)
 # m/s: two speeds (the user, 2026-12-01 evening): the arms nearly keep up at 1.5 cm/s and
 # cannot at 3 cm/s (the pilot). Was 1.25, 1.5, 2 and 3 cm/s (and 5, cut earlier).
