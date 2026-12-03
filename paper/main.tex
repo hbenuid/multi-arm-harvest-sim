@@ -85,11 +85,11 @@ Two consequences shape the planning problem. First, which target an arm should p
 and when, depends on when each window closes, and obstacles change those deadlines in ways
 a planner that ignores them cannot see. Second, arms whose reaches overlap must keep out
 of each other's way, and on a moving carrier waiting is not free: an arm that waits for
-its neighbor may watch the window of its next target close. Machines that pick while
-moving use Cartesian arms that share at most a vertical rail \cite{zhu2026fast} or keep
-their arms in separate areas \cite{zhang2025parallel}; machines whose jointed arms overlap
-stop the vehicle to pick \cite{lu2026closed,liu2026conflict}; and none plans around
-branches.
+its neighbor may watch the window of its next target close. Harvesters designed to pick
+while moving stack Cartesian arms that can block each other only vertically
+\cite{zhu2026fast} or keep their arms in separate areas \cite{zhang2025parallel};
+harvesters whose jointed arms overlap stop the vehicle to pick
+\cite{lu2026closed,liu2026conflict,williams2019robotic}; and none plans around branches.
 
 We study the case where all three meet: overlapping jointed arms, picking from a moving
 carrier, among obstacles. We compute pick windows per target, arm and \emph{mode}, where a
@@ -132,16 +132,17 @@ Our contributions are:
 \label{sec:related}
 
 \paragraph{Harvesters that pick while moving.}
-Zhu and Vougioukas schedule many Cartesian arms on a harvester that drives continuously:
-the arms of one cell share a vertical rail and yield to each other, and a binary search
-finds the fastest vehicle speed with a feasible schedule; they assume that branches block
-no fruit \cite{zhu2026fast}. Pueyo Svoboda balances the work of such arm arrays while
-keeping at least 95\% of the fruit picked \cite{pueyo2024improving}. Zhang \etal pick
-white asparagus with two arms in independent areas while the machine moves, and a second
-arm saves 45\% of the time \cite{zhang2025parallel}. Earlier work orders the picks of a
-moving multi-arm melon harvester \cite{zion2014harvest,mann2016combinatorial} and
-divides the work among arms in separate cells or areas
-\cite{arikapudi2023robotic,barnett2020work,williams2019robotic}.
+Zhu and Vougioukas schedule many Cartesian arms on a simulated harvester that drives
+continuously: the arms stacked in each of its fixed frames yield to each other vertically,
+and a binary search finds the fastest vehicle speed with a feasible schedule; they assume
+that branches block no fruit \cite{zhu2026fast}. Pueyo Svoboda balances the work of such
+arm arrays while keeping at least 95\% of the fruit picked \cite{pueyo2024improving}.
+Zhang \etal pick white asparagus with two arms in independent areas while the machine
+moves, and a second arm saves 45\% of the time \cite{zhang2025parallel}. Earlier work
+orders the picks of a moving multi-arm melon harvester
+\cite{zion2014harvest,mann2016combinatorial} and divides the work among arms in separate
+cells on a moving \cite{arikapudi2023robotic} or stop-and-go platform
+\cite{barnett2020work}.
 
 \paragraph{Harvesters whose jointed arms overlap stop to pick.}
 Lu \etal coordinate two arms in a shared tomato workspace with temporal staggering,
@@ -150,15 +151,17 @@ by 19.9\% over an asynchronous baseline; the chassis stays in place while the ar
 \cite{lu2026closed}. Liu \etal assign strawberries to two arms with a genetic--cheetah
 optimization and delay the later arm when two picks come close, saving 18--35\% of the
 time over a spatial partition; the vehicle moves 0.8\,m between picking stops
-\cite{liu2026conflict}. Other dual- and multi-arm harvesters split the canopy by height
-\cite{yoshida2022automated} or into dynamic zones \cite{yan2025task}, order each arm's
-picks with a genetic algorithm \cite{huang2024design}, learn the allocation by
-reinforcement learning \cite{li2023multiarm,li2023system,guo2025dynamic,xie2025dynamic},
-or learn where a dual-arm robot should stop \cite{li2024intermittent}; Lammers \etal
-build a dual-arm apple harvester whose arms share one vacuum system
-\cite{lammers2024development}. These robots pick while parked or move stop-and-go, so
-waiting costs time but not fruit. \todo{confirm parked/stop-and-go for the learning-based
-planners; several are tested in simulation only}
+\cite{liu2026conflict}. Williams \etal's four jointed kiwifruit arms share clusters, kept
+150\,mm apart, while the platform stops to pick \cite{williams2019robotic}. Other dual-
+and multi-arm harvesters split the canopy by height \cite{yoshida2022automated} or into
+dynamic zones \cite{yan2025task}, order each arm's picks with a genetic algorithm
+\cite{huang2024design}, learn the allocation by reinforcement learning
+\cite{li2023multiarm,li2023system,guo2025dynamic,xie2025dynamic}, or learn where a
+dual-arm robot should stop \cite{li2024intermittent}; Lammers \etal build a dual-arm apple
+harvester whose arms share one vacuum system and do not plan around branches; branches and
+leaves caused over half of its failed picks \cite{lammers2024development}. These robots
+pick while parked or move stop-and-go, so waiting costs time but not fruit. \todo{confirm
+for yoshida, yan, huang, xie, li2023system}
 
 \paragraph{Obstacles and picking order.}
 Bac \etal plan single-arm motions among the dense stems of sweet pepper and choose grasp
@@ -173,26 +176,26 @@ pickers' heights \cite{fei2024robotic}.
 
 \paragraph{Moving targets and planning in time.}
 Conveyor picking plans a pickup at the earliest feasible point on a target's path
-\cite{menon2014motion}, fixes the pick time \cite{cowley2013perception}, replans within
-a guaranteed time \cite{islam2021provably} or keeps only the grasps an arm can still
-reach \cite{akinola2021dynamic}; all handle one object at a time. Han \etal show that
-greedy picking orders on a conveyor are not optimal and plan over a finite horizon
+\cite{menon2014motion}, fixes the pick time \cite{cowley2013perception}, replans within a
+guaranteed time \cite{islam2021provably} or keeps only the grasps an arm can still reach
+\cite{akinola2021dynamic}; all handle one object at a time. Han \etal show that greedy
+picking orders on a conveyor are not optimal and plan over a finite horizon
 \cite{han2020toward}, and Huang \etal coordinate several robots along a conveyor with
 dispatching rules \cite{huang2015robust}, without obstacles. Closest to our setting, Tika
-\etal schedule cooperative manipulators that pick moving objects into moving trays in a
-shared workspace and plan their collision-free motions with model predictive control
-\cite{tika2020optimal}. \todo{check whether Tika et al. model obstacles other than the
-arms} Our windows apply the idea of planning over safe time intervals
-\cite{phillips2011sipp,hsu2002randomized} to the times a target is reachable. Multi-arm
-motion planners search the arms' composite configuration space \cite{shome2020drrt} or
-learn to coordinate many arms reaching in a shared workspace \cite{lai2025roboballet}; we
-coordinate by timing instead, since the arms set off at different times and pulls end at
-random.
+\etal schedule two arms that pick moving objects into moving trays in a shared workspace
+and plan their motions with model predictive control \cite{tika2020optimal}; the only
+obstacle is the belt, the arms are kept apart only at their end effectors, and the
+schedule ignores when objects leave reach. Our windows apply the idea of planning over
+safe time intervals \cite{phillips2011sipp,hsu2002randomized} to the times a target is
+reachable. Multi-arm motion planners search the arms' composite configuration space
+\cite{shome2020drrt} or learn to coordinate many arms reaching in a shared workspace
+\cite{lai2025roboballet}; we coordinate by timing instead, since the arms set off at
+different times and pulls end at random.
 
-In short, harvesters that pick while moving use Cartesian arms on shared rails or keep
-their arms apart, harvesters whose jointed arms overlap stop to pick, and none plans
-around branches. This paper studies jointed arms with overlapping reaches, picking from a
-moving carrier, among obstacles.
+In short, harvesters designed to pick while moving stack Cartesian arms or keep their arms
+apart, harvesters whose jointed arms overlap stop to pick, and none plans around branches.
+This paper studies jointed arms with overlapping reaches, picking from a moving carrier,
+among obstacles.
 
 % ======================================================================================
 \section{Problem Formulation}
@@ -396,14 +399,15 @@ Methods are compared row by row; intervals are 95\% $t$-intervals over the rows.
 \begin{itemize}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
   \item \method{Joint schedule} and \method{take turns} (ours, \cref{sec:method}).
   \item \method{Fixed zones}: each arm picks only in its slice of the wall, split at the
-  midpoints between the arms, as harvesters that keep their arms apart
+  midpoints between the arms, as harvesters that keep their arms apart or in fixed frames
   \cite{zhang2025parallel,zhu2026fast}.
   \item \method{Wait outside}: an arm sets off for a target in a shared strip anyway and
   waits at the strip's edge until it is free, following Lu \etal's rule
   \cite{lu2026closed}.
   \item \method{Obstacle blind}: take turns planned as if there were no branches; an arm
-  that touches one stops (like a protective stop), backs out, and the pick fails, as in
-  harvesters that assume no obstacles \cite{zhu2026fast}.
+  that touches one stops (as a torque limit stops a real arm \cite{williams2019robotic}),
+  backs out, and the pick fails, as in harvesters that assume no obstacles
+  \cite{zhu2026fast}.
   \item \method{Check each trip}: take turns choosing targets by the windows without
   branches but checking every motion, the pull included, against them, as a planner
   without pick windows would; a mode whose trip failed is retried after 5\,cm of travel.

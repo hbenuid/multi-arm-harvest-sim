@@ -13,7 +13,8 @@
   title     = {Dynamic Grasping with Reachability and Motion Awareness},
   booktitle = {IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)},
   pages     = {9422--9429},
-  year      = {2021}
+  year      = {2021},
+  doi       = {10.1109/IROS51168.2021.9636057}
 }
 
 @inproceedings{cowley2013perception,
@@ -21,7 +22,8 @@
   title     = {Perception and Motion Planning for Pick-and-Place of Dynamic Objects},
   booktitle = {IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)},
   pages     = {816--823},
-  year      = {2013}
+  year      = {2013},
+  doi       = {10.1109/IROS.2013.6696445}
 }
 
 @article{gunawan2016orienteering,
@@ -41,7 +43,8 @@
   volume  = {5},
   number  = {2},
   pages   = {446--453},
-  year    = {2020}
+  year    = {2020},
+  doi     = {10.1109/LRA.2019.2961605}
 }
 
 @article{hsu2002randomized,
@@ -51,7 +54,8 @@
   volume  = {21},
   number  = {3},
   pages   = {233--255},
-  year    = {2002}
+  year    = {2002},
+  doi     = {10.1177/027836402320556421}
 }
 
 @article{huang2015robust,
@@ -60,7 +64,8 @@
   journal = {Robotics and Autonomous Systems},
   volume  = {64},
   pages   = {70--83},
-  year    = {2015}
+  year    = {2015},
+  doi     = {10.1016/j.robot.2014.10.018}
 }
 
 @article{islam2021provably,
@@ -70,7 +75,8 @@
   volume  = {40},
   number  = {12--14},
   pages   = {1370--1384},
-  year    = {2021}
+  year    = {2021},
+  doi     = {10.1177/02783649211027194}
 }
 
 @inproceedings{kuffner2000rrt,
@@ -79,7 +85,8 @@
   booktitle = {IEEE International Conference on Robotics and Automation (ICRA)},
   volume    = {2},
   pages     = {995--1001},
-  year      = {2000}
+  year      = {2000},
+  doi       = {10.1109/ROBOT.2000.844730}
 }
 
 @inproceedings{menon2014motion,
@@ -87,7 +94,8 @@
   title     = {Motion Planning for Smooth Pickup of Moving Objects},
   booktitle = {IEEE International Conference on Robotics and Automation (ICRA)},
   pages     = {453--460},
-  year      = {2014}
+  year      = {2014},
+  doi       = {10.1109/ICRA.2014.6906895}
 }
 
 @article{pham2018new,
@@ -97,7 +105,8 @@
   volume  = {34},
   number  = {3},
   pages   = {645--659},
-  year    = {2018}
+  year    = {2018},
+  doi     = {10.1109/TRO.2018.2819195}
 }
 
 @inproceedings{philip2024mixed,
@@ -113,7 +122,8 @@
   title     = {{SIPP}: Safe Interval Path Planning for Dynamic Environments},
   booktitle = {IEEE International Conference on Robotics and Automation (ICRA)},
   pages     = {5628--5635},
-  year      = {2011}
+  year      = {2011},
+  doi       = {10.1109/ICRA.2011.5980306}
 }
 
 @inproceedings{suarezruiz2018robotsp,
@@ -126,16 +136,18 @@
 
 % ======================================= Lit check 2026-11-26: multi-arm harvesting
 
-% VERIFY title: the arXiv version (2505.10028) is titled "Fast Heuristic
-% Scheduling and Trajectory Planning for Robotic Fruit Harvesters with
-% Multiple Cartesian Arms"; check the RA-L version.
+% Read in full (published RA-L version, 2026-12-02). Simulation only. Fixed
+% frames along the row; the Cartesian arms stacked in a frame share it and
+% yield vertically. Assumes no branch blocks a fruit.
 @article{zhu2026fast,
   author  = {Zhu, Yuankai and Vougioukas, S. G.},
   title   = {Fast Scheduling and Trajectory Planning for Robotic Fruit Harvesters With Multiple {Cartesian} Arms},
   journal = {IEEE Robotics and Automation Letters},
   volume  = {11},
+  number  = {2},
   pages   = {1562--1569},
-  year    = {2026}
+  year    = {2026},
+  doi     = {10.1109/LRA.2025.3643283}
 }
 
 @phdthesis{pueyo2024improving,
@@ -151,7 +163,8 @@
   journal = {Computers and Electronics in Agriculture},
   volume  = {103},
   pages   = {75--81},
-  year    = {2014}
+  year    = {2014},
+  doi     = {10.1016/j.compag.2014.02.008}
 }
 
 @article{mann2016combinatorial,
@@ -160,7 +173,8 @@
   journal = {Journal of Intelligent \& Robotic Systems},
   volume  = {82},
   pages   = {399--411},
-  year    = {2016}
+  year    = {2016},
+  doi     = {10.1007/s10846-015-0211-5}
 }
 
 @article{arikapudi2023robotic,
@@ -169,18 +183,21 @@
   journal = {Computers and Electronics in Agriculture},
   volume  = {211},
   pages   = {108023},
-  year    = {2023}
+  year    = {2023},
+  doi     = {10.1016/j.compag.2023.108023}
 }
 
-% VERIFY: whether the platform moves while picking, and the arm-to-arm
-% safety distances (both reported second-hand).
+% Read in full (2026-12-02). Four 3-DoF revolute arms; the platform stops to
+% pick and advances 300 mm per round; arms kept 150 mm apart; a torque limit
+% aborts a move that hits the canopy.
 @article{williams2019robotic,
   author  = {Williams, H. A. M. and Jones, M. H. and Nejati, M. and Seabright, M. J. and Bell, J. and Penhall, N. D. and Barnett, J. J. and Duke, M. D. and Scarfe, A. J. and Ahn, H. S. and Lim, J. and MacDonald, B. A.},
   title   = {Robotic Kiwifruit Harvesting Using Machine Vision, Convolutional Neural Networks, and Robotic Arms},
   journal = {Biosystems Engineering},
   volume  = {181},
   pages   = {140--156},
-  year    = {2019}
+  year    = {2019},
+  doi     = {10.1016/j.biosystemseng.2019.03.007}
 }
 
 @article{barnett2020work,
@@ -189,7 +206,8 @@
   journal = {Computers and Electronics in Agriculture},
   volume  = {169},
   pages   = {105202},
-  year    = {2020}
+  year    = {2020},
+  doi     = {10.1016/j.compag.2019.105202}
 }
 
 % Cite this IEEE version; the arXiv version lists a different third author.
@@ -198,7 +216,8 @@
   title     = {Multi-Arm Robot Task Planning for Fruit Harvesting Using Multi-Agent Reinforcement Learning},
   booktitle = {IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)},
   pages     = {4176--4183},
-  year      = {2023}
+  year      = {2023},
+  doi       = {10.1109/IROS55552.2023.10341822}
 }
 
 @article{li2023system,
@@ -207,7 +226,8 @@
   journal = {Computers and Electronics in Agriculture},
   volume  = {211},
   pages   = {107979},
-  year    = {2023}
+  year    = {2023},
+  doi     = {10.1016/j.compag.2023.107979}
 }
 
 @article{guo2025dynamic,
@@ -217,16 +237,21 @@
   volume  = {15},
   number  = {6},
   pages   = {588},
-  year    = {2025}
+  year    = {2025},
+  doi     = {10.3390/agriculture15060588}
 }
 
+% Read in full (2026-12-02). Two 4-DoF arms 7 mm apart for maximum overlap;
+% one shared vacuum, so one arm detaches at a time; parked at each tree; no
+% branch avoidance (branches and leaves: over half of the failed picks).
 @article{lammers2024development,
   author  = {Lammers, K. and Zhang, K. and Zhu, K. and Chu, P. and Li, Z. and Lu, R.},
   title   = {Development and Evaluation of a Dual-Arm Robotic Apple Harvesting System},
   journal = {Computers and Electronics in Agriculture},
   volume  = {227},
   pages   = {109586},
-  year    = {2024}
+  year    = {2024},
+  doi     = {10.1016/j.compag.2024.109586}
 }
 
 @article{yan2025task,
@@ -236,7 +261,8 @@
   volume  = {14},
   number  = {17},
   pages   = {2798},
-  year    = {2025}
+  year    = {2025},
+  doi     = {10.3390/plants14172798}
 }
 
 % Read in full (2026-11-26). Parked tracked platform, two 4-DOF arms, overlap
@@ -338,7 +364,8 @@
   journal = {Robotics and Autonomous Systems},
   volume  = {131},
   pages   = {103591},
-  year    = {2020}
+  year    = {2020},
+  doi     = {10.1016/j.robot.2020.103591}
 }
 
 @article{edan1993intelligent,
@@ -356,7 +383,8 @@
   journal = {Computers and Electronics in Agriculture},
   volume  = {218},
   pages   = {108735},
-  year    = {2024}
+  year    = {2024},
+  doi     = {10.1016/j.compag.2024.108735}
 }
 
 @article{bac2014harvesting,
@@ -366,36 +394,44 @@
   volume  = {31},
   number  = {6},
   pages   = {888--911},
-  year    = {2014}
+  year    = {2014},
+  doi     = {10.1002/rob.21525}
 }
 
+% Read in full (2026-12-02). One 9-DoF arm in simulation; picks a
+% collision-free grasp pose, then bi-RRT; 63% success, limited by grasp poses.
 @article{bac2016analysis,
   author  = {Bac, C. W. and Roorda, T. and Reshef, R. and Berman, S. and Hemming, J. and van Henten, E. J.},
   title   = {Analysis of a Motion Planning Problem for Sweet-Pepper Harvesting in a Dense Obstacle Environment},
   journal = {Biosystems Engineering},
   volume  = {146},
   pages   = {85--97},
-  year    = {2016}
+  year    = {2016},
+  doi     = {10.1016/j.biosystemseng.2015.07.004}
 }
 
-% VERIFY authors: the lit check gave only "Van Henten et al.".
+% Authors and issue checked on Crossref (2026-12-02).
 @article{vanhenten2003collision,
-  author  = {Van Henten, E. J. and others},
+  author  = {Van Henten, E. J. and Hemming, J. and Van Tuijl, B. A. J. and Kornet, J. G. and Bontsema, J.},
   title   = {Collision-Free Motion Planning for a Cucumber Picking Robot},
   journal = {Biosystems Engineering},
   volume  = {86},
+  number  = {2},
   pages   = {135--144},
-  year    = {2003}
+  year    = {2003},
+  doi     = {10.1016/S1537-5110(03)00133-8}
 }
 
-% VERIFY: whether branches are modelled explicitly.
+% Read in full (2026-12-02): rigid branches are modelled explicitly
+% (digitized trees); static reachability only, no motion or timing.
 @article{arikapudi2021robotic,
   author  = {Arikapudi, Rajkishan and Vougioukas, Stavros G.},
   title   = {Robotic Tree-Fruit Harvesting with Telescoping Arms: A Study of Linear Fruit Reachability Under Geometric Constraints},
   journal = {IEEE Access},
   volume  = {9},
   pages   = {17114--17126},
-  year    = {2021}
+  year    = {2021},
+  doi     = {10.1109/ACCESS.2021.3053490}
 }
 
 % ========================================= Lit check: general multi-arm coordination
@@ -406,7 +442,8 @@
   journal = {Science Robotics},
   volume  = {10},
   pages   = {eads1204},
-  year    = {2025}
+  year    = {2025},
+  doi     = {10.1126/scirobotics.ads1204}
 }
 
 @article{shome2020drrt,
@@ -415,9 +452,13 @@
   journal = {Autonomous Robots},
   volume  = {44},
   pages   = {443--467},
-  year    = {2020}
+  year    = {2020},
+  doi     = {10.1007/s10514-019-09832-9}
 }
 
+% Read in full (2026-12-02). Two UR5 arms, conveyor and moving trays,
+% simulation; only obstacle is the belt; arms kept apart at the end effectors;
+% the schedule ignores when objects leave reach.
 @article{tika2020optimal,
   author  = {Tika, A. and Gafur, N. and Yfantis, V. and Bajcinca, N.},
   title   = {Optimal Scheduling and Model Predictive Control for Trajectory Planning of Cooperative Robot Manipulators},
@@ -425,7 +466,8 @@
   volume  = {53},
   number  = {2},
   pages   = {9080--9086},
-  year    = {2020}
+  year    = {2020},
+  doi     = {10.1016/j.ifacol.2020.12.2136}
 }
 
 % ================================================================ Software
@@ -435,7 +477,8 @@
   title     = {{MuJoCo}: A Physics Engine for Model-Based Control},
   booktitle = {IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)},
   pages     = {5026--5033},
-  year      = {2012}
+  year      = {2012},
+  doi       = {10.1109/IROS.2012.6386109}
 }
 
 @article{sucan2012ompl,

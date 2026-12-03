@@ -45,10 +45,12 @@ whose arms overlap stop to pick (Lu 2026; Liu 2026; Lammers 2024; Yan & Li
 meet.
 
 *Corrected 2026-12-02 after checking the papers:* Zhu & Vougioukas's moving harvester
-stacks Cartesian arms that share a vertical rail and yield to each other (and assumes
-branches block no fruit), so "keep their arms apart" is wrong for it. The positioning is
-now: harvesters that pick while moving use Cartesian arms on shared rails or keep their
-arms apart; harvesters whose *jointed* arms overlap stop to pick; none plans around
+(simulation only) splits the row into fixed frames and stacks Cartesian arms in each frame
+that share it and yield to each other vertically (and assumes branches block no fruit), so
+"keep their arms apart" is wrong for it. The positioning is now: harvesters designed to
+pick while moving stack Cartesian arms or keep their arms apart; harvesters whose *jointed*
+arms overlap stop to pick (Lu 2026, Liu 2026, Williams 2019: jointed arms that share
+clusters and a platform that stops each 0.3 m; Lammers 2024); none plans around
 branches. The gap is jointed arms with overlapping 3-D reaches on a moving carrier among
 obstacles. Chen 2026 (dual-arm tomato) could not be found anywhere and is no longer cited.
 
