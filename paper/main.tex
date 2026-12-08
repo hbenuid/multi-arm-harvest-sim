@@ -30,6 +30,12 @@
 \newcommand{\method}[1]{\textit{#1}}
 \newtheorem{proposition}{Proposition}
 
+% Introduction-and-methods version: intro_methods.tex defines \IntroMethodsOnly and then
+% loads this file. It leaves out the abstract and every section but the introduction,
+% problem formulation and method, and hides the [TODO] notes.
+\newif\iffullpaper \fullpapertrue
+\ifdefined\IntroMethodsOnly \fullpaperfalse \renewcommand{\todo}[1]{}\fi
+
 % hyperref last, as the kit asks; cvpr.sty then loads cleveref (\cref, \Cref) with
 % its own short names (Sec., Tab., Fig.).
 \definecolor{cvprblue}{rgb}{0.21,0.49,0.74}
@@ -47,6 +53,7 @@ Boston University\\
 \maketitle
 
 % ======================================================================================
+\iffullpaper
 \begin{abstract}
 Robot arms that pick targets moving past them, such as a harvester driving along a fruit
 wall or arms beside a conveyor, can reach each target only while it passes within reach.
@@ -65,6 +72,7 @@ turns and beats fixed zones and waiting outside a shared zone; spacing the arms 
 picks slightly more again, at twice the machine length.
 \todo{check the abstract against the final results and the 8-page version}
 \end{abstract}
+\fi
 
 % ======================================================================================
 \section{Introduction}
@@ -128,6 +136,7 @@ Our contributions are:
 \end{figure*}
 
 % ======================================================================================
+\iffullpaper
 \section{Related Work}
 \label{sec:related}
 
@@ -196,6 +205,7 @@ In short, harvesters designed to pick while moving stack Cartesian arms or keep 
 apart, harvesters whose jointed arms overlap stop to pick, and none plans around branches.
 This paper studies jointed arms with overlapping reaches, picking from a moving carrier,
 among obstacles.
+\fi
 
 % ======================================================================================
 \section{Problem Formulation}
@@ -222,8 +232,10 @@ within the joint limits and away from singularities, and both configurations kee
 clearance $c$ from $\mathcal{O}$, the carrier and the ground. The \emph{pick window} is
 the set of such positions,
 \begin{equation}
-  W_{i,a,m}=\{\,s : \text{arm } a \text{ can pick } i \text{ in mode } m \text{ at } s\,\}
-  =\bigcup_{j}\,[\alpha_j,\beta_j],
+  \begin{split}
+    W_{i,a,m}&=\{\,s : \text{arm } a \text{ can pick } i \text{ in mode } m \text{ at } s\,\}\\
+    &=\textstyle\bigcup_{j}\,[\alpha_j,\beta_j],
+  \end{split}
   \label{eq:window}
 \end{equation}
 a union of intervals, and $W^0_{i,a,m}$ is the same set with $\mathcal{O}=\emptyset$
@@ -377,6 +389,7 @@ Each plan is charged 0.3\,s of simulated time (per arm in a joint decision) and 
 number of tries, so that runs repeat exactly; the real planning time is recorded.
 
 % ======================================================================================
+\iffullpaper
 \section{Experiments}
 \label{sec:experiments}
 
@@ -564,6 +577,7 @@ trips of all arms together beats taking turns, fixed zones and waiting outside a
 zone, with a timed arm-to-arm check that provably keeps the arms apart. Spacing the arms
 apart picks slightly more, at twice the machine length. Future work: alternative paths per
 target, arms that weave around each other, and a test on a conveyor.
+\fi
 
 {
   \small
