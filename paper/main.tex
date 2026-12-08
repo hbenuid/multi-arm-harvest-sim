@@ -83,7 +83,7 @@ picks slightly more again, at twice the machine length.
 % one the related work already makes.
 Many robots pick targets that move past them. Arms beside a conveyor pick objects off a
 moving belt \cite{menon2014motion,han2020toward}, and a harvesting platform drives along a
-crop row past the fruit \cite{zhu2026fast,zhang2025parallel}. In both, an arm can reach a
+crop row \cite{zhu2026fast,zhang2025parallel}. In both, an arm can reach a
 given target only while the motion carries it past: we call that stretch of the motion the
 arm's \emph{pick window} for the target. Once the windows of every arm have closed, the
 target is lost.
@@ -122,7 +122,7 @@ free arms together (the \method{joint schedule}), with a timed arm-to-arm check 
 provably keeps a clearance. The formulation uses only the relative motion between the arms
 and the targets, so it does not depend on what the targets are or what carries them: it
 applies wherever the targets and the obstacles among them move past the arms along a
-straight line at a known speed, and each target is seen before it comes into reach.
+straight line at a constant speed, and each target is seen before it comes into reach.
 
 We test it on one such setting, a simulated apple harvester (\cref{fig:scene}). Trellised
 apple orchards train the trees into a narrow fruit wall that a platform can drive along,
@@ -322,9 +322,10 @@ seeded per plan so that every run repeats exactly. Paths are timed with TOPP-RA
 \cite{pham2018new} against the UR5e's rated joint speeds and an acceleration limit of
 6\,rad/s$^2$. The approach, pull and retreat follow the target along the approach line
 with analytic inverse kinematics \cite{uranalyticik}, easing from the carrier's speed to
-rest in 0.3\,s. Every timed motion is then replayed against the moving obstacles, with
-samples no more than 0.01\,rad of joint motion and 2\,mm of carrier travel apart; a plan
-whose replay fails is planned again around a snapshot of the row. The pick window
+rest in 0.3\,s. Every timed motion except the pull is then replayed against the moving
+obstacles, with samples no more than 0.01\,rad of joint motion and 2\,mm of carrier travel
+apart; a plan whose replay fails is planned again around a snapshot of the row. The pull
+holds the cup on the target at carrier positions its pick window has already checked. The pick window
 guarantees the approach line, so the replay rarely fails near the target.
 
 \subsection{Scheduling one arm by window deadlines}
@@ -376,8 +377,9 @@ clearance $c=2$\,cm throughout. A 4\,s motion with both arms in the shared space
 \subsection{Coordination: take turns and the joint schedule}
 
 \paragraph{Take turns.} When an arm comes free it plans its next trip around every other
-arm's timeline. If the best trip clashes, the arm finds the earliest start that is clear,
-in steps of 0.1\,s, and plans the trip again from there; among the candidate targets it
+arm's timeline. If the best trip clashes, the arm delays it by 1, 2, 4, \dots\ steps of
+0.1\,s until it is clear, takes the first clear step after the last clash, and plans the
+trip again from there; among the candidate targets it
 then applies the deadline rule using the landing times the waits produce.
 
 \paragraph{Joint schedule.} Taking turns lets the first arm to come free take the most
@@ -387,7 +389,7 @@ together, as multi-arm harvesters with shared workspaces assign fruit to all arm
 \cite{lu2026closed,liu2026conflict,zhu2026fast}. Each joining arm's options are planned
 on their own around the arms already under way; one option per arm is chosen so that no
 target is taken twice and every pair is clear, maximizing the number of arms with a trip
-and then the sum of landing times. Doing nothing new is always an option and was clear
+and then landing as early as possible (the smallest sum of landing times). Doing nothing new is always an option and was clear
 before, so a choice always exists. Motion under way never changes.
 
 \begin{algorithm}[t]
