@@ -557,6 +557,15 @@ with sets, pseudocode for the joint schedule and for pick windows (the windows o
 first if over 8 pages), and a proposition that the timed arm-to-arm check keeps the
 clearance; author block left as a placeholder; written in "we".
 
+Introduction order (decided 2026-12-08, the user): broad first, narrowing one step per
+paragraph: targets that move past arms in general (conveyors, harvesters), what makes it hard
+(overlapping arms, obstacles), what earlier work leaves open, our method in general terms, and
+only then apple harvesting as the test case. Apples are an example scenario; the method is
+claimed for any targets and obstacles that move together past the arms along a straight line at
+a known speed, each seen before it comes into reach. The agent drafted it for the user to
+rewrite. For the intermediate submission (Introduction and Methods only, due 2026-12-08),
+`paper/intro_methods.tex` builds that part of `main.tex`.
+
 ## Sim-only simplifications (state them in the paper)
 
 Kinematic arms; instant suction contact; exact apple positions (no leaves

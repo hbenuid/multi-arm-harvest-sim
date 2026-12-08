@@ -78,41 +78,63 @@ picks slightly more again, at twice the machine length.
 \section{Introduction}
 \label{sec:intro}
 
-Many picking tasks have the targets and the robot moving relative to each other. A
-harvesting platform drives along an orchard row past a trellised fruit wall; a sorting
-cell picks parts off a moving conveyor. Single harvesting arms have averaged tens of
-seconds per fruit \cite{bac2014harvesting}, so harvesters carry several arms
-\cite{zhang2025parallel,zhu2026fast,lu2026closed,liu2026conflict}. Because each arm
-passes each target only once, every arm can reach a given target only during a stretch
-of the carrier's travel: its \emph{pick window}. Obstacles such as branches and trellis
-wires, or guard rails and sensor mounts beside a conveyor, shorten the window, split it
-in two, or close particular approach directions and arm postures while leaving others
-open.
+% Restructured 2026-12-08 (agent draft, for the author to rewrite): from the general
+% problem down to apple harvesting, the test case. Every claim about a cited paper is
+% one the related work already makes.
+Many robots pick targets that move past them. Arms beside a conveyor pick objects off a
+moving belt \cite{menon2014motion,han2020toward}, and a harvesting platform drives along a
+crop row past the fruit \cite{zhu2026fast,zhang2025parallel}. In both, an arm can reach a
+given target only while the motion carries it past: we call that stretch of the motion the
+arm's \emph{pick window} for the target. Once the windows of every arm have closed, the
+target is lost.
 
-Two consequences shape the planning problem. First, which target an arm should pick next,
-and when, depends on when each window closes, and obstacles change those deadlines in ways
-a planner that ignores them cannot see. Second, arms whose reaches overlap must keep out
-of each other's way, and on a moving carrier waiting is not free: an arm that waits for
-its neighbor may watch the window of its next target close. Harvesters designed to pick
-while moving stack Cartesian arms that can block each other only vertically
+Two things make this hard. First, one arm is slow (harvesting arms have averaged tens of
+seconds per fruit \cite{bac2014harvesting}), so systems carry several
+\cite{huang2015robust,zhu2026fast,zhang2025parallel,lu2026closed,liu2026conflict}. Arms
+whose reaches overlap must keep out of each other's way, and with the targets moving,
+waiting is not free: an arm that waits for its neighbor may watch the window of its next
+target close. Second, obstacles among the targets, such as branches and trellis wires in
+an orchard, shorten the windows, split them in two, or close particular approach
+directions and arm postures while leaving others open. Which target an arm should pick
+next, and when, depends on when each window closes, and obstacles change those deadlines
+in ways a planner that ignores them cannot see.
+
+Earlier work handles some of these at a time. Conveyor-picking planners handle one object
+at a time \cite{menon2014motion,cowley2013perception,islam2021provably,akinola2021dynamic};
+work that orders the picks or coordinates several robots along a conveyor does so without
+obstacles \cite{han2020toward,huang2015robust}; and in the closest setting, two arms
+picking moving objects in a shared workspace, the only obstacle is the belt and the arms
+are kept apart only at their end effectors \cite{tika2020optimal}. Harvesters designed to
+pick while moving stack Cartesian arms that can block each other only vertically
 \cite{zhu2026fast} or keep their arms in separate areas \cite{zhang2025parallel};
 harvesters whose jointed arms overlap stop the vehicle to pick
-\cite{lu2026closed,liu2026conflict,williams2019robotic}; and none plans around branches.
+\cite{lu2026closed,liu2026conflict,williams2019robotic}; and none plans around branches,
+although branches matter: on a dual-arm apple harvester, branches and leaves caused over
+half of the failed picks \cite{lammers2024development}.
 
-We study the case where all three meet: overlapping jointed arms, picking from a moving
-carrier, among obstacles. We compute pick windows per target, arm and \emph{mode}, where a
-mode is an approach direction together with an arm posture (one of the eight branches of
-the UR5e's inverse kinematics), because a pull follows the target and cannot switch
-posture or direction partway. The planner schedules each arm by window deadlines and
-coordinates the arms by timing, either taking turns or choosing the next trips of all
-free arms together (the \method{joint schedule}). The formulation only uses relative
-motion, so it applies unchanged to arms beside a conveyor; we test it on a simulated
-apple harvester with three UR5e arms (\cref{fig:scene}).
+We study the case where all three meet: overlapping jointed arms, picking targets that move
+past them, among obstacles. We compute pick windows per target, arm and \emph{mode}, where
+a mode is an approach direction together with an arm posture (one of the arm's inverse
+kinematics branches, eight for a UR5e), because a pick follows the target and cannot
+switch posture or direction partway. The planner schedules each arm by window deadlines
+and coordinates the arms by timing, either taking turns or choosing the next trips of all
+free arms together (the \method{joint schedule}), with a timed arm-to-arm check that
+provably keeps a clearance. The formulation uses only the relative motion between the arms
+and the targets, so it does not depend on what the targets are or what carries them: it
+applies wherever the targets and the obstacles among them move past the arms along a
+straight line at a known speed, and each target is seen before it comes into reach.
+
+We test it on one such setting, a simulated apple harvester (\cref{fig:scene}). Trellised
+apple orchards train the trees into a narrow fruit wall that a platform can drive along,
+which suits picking while moving, but branches and trellis wires sit among the apples. Our
+harvester carries three UR5e arms 0.8\,m apart, so their reaches overlap, which makes it a
+demanding test of both the pick windows and the coordination.
 
 Our contributions are:
 \begin{enumerate}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
   \item \textbf{Obstacle-aware pick windows per mode for targets moving past the arms},
-  and measurements of how often branches block, shorten or split them in realistic rows.
+  and measurements of how often branches block, shorten or split them in simulated
+  apple rows.
   A planner that ignores the branches delivers only \ObDeliveredFast--\ObDeliveredSlow\%
   of the picks it sets out for; pick windows reach the throughput of a planner that
   checks every trip for collisions, at about half the planning time.
