@@ -564,7 +564,7 @@ only then apple harvesting as the test case. Apples are an example scenario; the
 claimed for any targets and obstacles that move together past the arms along a straight line at
 a known speed, each seen before it comes into reach. The agent drafted it for the user to
 rewrite. For the intermediate submission (Introduction and Methods only, due 2026-12-08),
-`paper/intro_methods.tex` builds that part of `main.tex`.
+`paper/intro_methods.tex` builds that part of `main.tex`. Author block filled in the same day.
 
 ## Sim-only simplifications (state them in the paper)
 

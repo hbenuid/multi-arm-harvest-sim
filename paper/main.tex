@@ -44,9 +44,9 @@
 \title{Obstacle-Aware Pick Windows for Multi-Arm Picking from Moving Targets:\\
 An Apple-Harvesting Study}
 
-\author{Author Name\\
+\author{Benjamin Hsu\\
 Boston University\\
-{\tt\small email}
+{\tt\small bhsu25@bu.edu}
 }
 
 \begin{document}
@@ -239,7 +239,9 @@ $s(t)=s_0+vt$. Arms $a\in\mathcal{A}$ are mounted on it, side by side along $x$.
 $i\in\mathcal{I}$ are spheres with centers $p_i$ and radii $r_i$, fixed in the world, as
 are the obstacles $\mathcal{O}$ (capsules for wires, trunks, limbs and shoots). A front
 camera reveals each target a fixed distance before the first arm can reach it. On a
-conveyor the arms are fixed and the targets and obstacles move; only the relative
+conveyor the arms are fixed and the targets move, with any obstacles among them, such as
+other objects on the belt; obstacles fixed beside the belt, such as guard rails or sensor
+mounts, stay put relative to the arms and count as part of the carrier. Only the relative
 position $s$ matters below.
 
 \paragraph{Modes and pick windows.}
