@@ -46,4 +46,5 @@ Rendering is headless: set `MUJOCO_GL=egl` (tests do this in `conftest.py`).
 ## Don't commit
 
 PDFs of papers or the lit review (git-ignored, copyright), `results/`,
-`.cache/`, or build output.
+`.cache/`, or build output. The paper PDFs live in `literature/`, named by bib key
+(`literature/zhu2026fast.pdf`); `docs/related-work-sources.md` says which were read.
