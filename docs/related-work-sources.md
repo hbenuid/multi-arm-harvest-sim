@@ -65,14 +65,22 @@ The last six were read on 2026-12-02; what each one settles for the draft is not
 - Barnett 2020 (`barnett2020work`): https://researchcommons.waikato.ac.nz/handle/10289/15708
 - Kurtser 2020 (`kurtser2020planning`): https://doi.org/10.1016/j.robot.2020.103591
 - Fei 2024 (`fei2024robotic`): https://www.aminer.org/pub/65e6d97413fb2c6cf63792d5/a-robotic-orchard-platform-increases-harvest-throughput-by-controlling-worker-vertical-positioning
-- Yan 2025 (`yan2025task`): https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12430792/ (free)
+- Yan 2025 (`yan2025task`): https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12430792/ (free) Full text checked 2026-12-08 (https://www.mdpi.com/2223-7747/14/17/2798): dynamic zones
+  re-planned each cycle on the visible fruit; it does not say whether the tracked base moves
+  while picking.
 - Li 2023, MARL (`li2023multiarm`): https://arxiv.org/abs/2303.00460 (free)
-- Li 2023, system (`li2023system`): https://doi.org/10.1016/j.compag.2023.107979
+- Li 2023, system (`li2023system`): https://doi.org/10.1016/j.compag.2023.107979 Full text not
+  reachable 2026-12-08 (paywalled, no preprint found).
 - Guo 2025 (`guo2025dynamic`): https://www.mdpi.com/2077-0472/15/6/588 (free)
-- Xie 2025 (`xie2025dynamic`): https://www.mdpi.com/2311-7524/11/1/88 (free)
-- Yoshida 2022 (`yoshida2022automated`): https://doi.org/10.1186/s40648-022-00233-9 (free)
+- Xie 2025 (`xie2025dynamic`): https://www.mdpi.com/2311-7524/11/1/88 (free) Full text checked 2026-12-08: PPO
+  learns which target and which arm next, on static simulated layouts; it does not say
+  whether the wheeled platform moves while picking.
+- Yoshida 2022 (`yoshida2022automated`): https://doi.org/10.1186/s40648-022-00233-9 (free) Full text not reachable
+  2026-12-08 (Springer asks for a login).
 - Li 2024 (`li2024intermittent`): https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10886618/ (free)
-- Huang 2024 (`huang2024design`): https://www.mdpi.com/2311-7524/10/12/1268 (free)
+- Huang 2024 (`huang2024design`): https://www.mdpi.com/2311-7524/10/12/1268 (free) Full text checked 2026-12-08:
+  the platform stops at each tree to pick (Sec. 2.1.1, 2.1.3); a genetic algorithm orders
+  each arm's picks (Sec. 2.3).
 
 ## Abstract only: multi-robot planners
 - dRRT* (`shome2020drrt`): https://arxiv.org/abs/1903.00994 (free)
