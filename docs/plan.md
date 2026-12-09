@@ -567,9 +567,15 @@ rewrite. For the intermediate submission (Introduction and Methods only, due 202
 `paper/intro_methods.tex` builds that part of `main.tex`. Author block filled in the same day.
 After comparing it with the course's example papers (same day, the user), the intermediate
 version also prints the related work (every example has it inside or right after its
-introduction) and the experimental setup and baselines (the examples say how the method will
-be tested before any results), and puts "to be written" in place of the abstract, which quotes
-results. Results, discussion and conclusion stay out.
+introduction), and puts "to be written" in place of the abstract, which quotes results.
+Experiments, results, discussion and conclusion stay out. Later that night the user asked for
+the submission to match the length of the examples' introduction and methods (about 3 pages in
+the three closest, reports 12, 15 and 27), so `main.tex` was trimmed for both versions. The
+related work went to two paragraphs and 20 references (from 41), Fig. 1 to one column, and the
+introduction, problem and method were tightened. The experimental setup was left out of the
+intermediate version, and the planning-time paragraph moved from the method to the
+experiments. The intermediate PDF is 4 pages with references and the full paper went from 9 to
+7 pages. Colons and semicolons are used only where needed (the user, same night).
 
 ## Sim-only simplifications (state them in the paper)
 

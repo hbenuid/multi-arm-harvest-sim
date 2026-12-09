@@ -47,8 +47,8 @@
 
 % Introduction-and-methods version: intro_methods.tex defines \IntroMethodsOnly and then
 % loads this file. It puts a placeholder in place of the abstract (which quotes results),
-% keeps the introduction, related work, problem formulation, method and experimental setup,
-% leaves out the results, discussion and conclusion, and hides the [TODO] notes.
+% keeps the introduction, related work, problem formulation and method, leaves out the
+% experiments, results, discussion and conclusion, and hides the [TODO] notes.
 \newif\iffullpaper \fullpapertrue
 \ifdefined\IntroMethodsOnly \fullpaperfalse \renewcommand{\todo}[1]{}\fi
 
@@ -101,64 +101,55 @@ picks slightly more again, at twice the machine length.
 \label{sec:intro}
 
 % Restructured 2026-12-08 (agent draft, for the author to rewrite): from the general
-% problem down to apple harvesting, the test case. Every claim about a cited paper is
-% one the related work already makes.
+% problem down to apple harvesting, the test case. Trimmed the same night to the length of
+% the course's example reports. Every claim about a cited paper is one the related work
+% already made.
 Many robots pick targets that move past them. Arms beside a conveyor pick objects off a
 moving belt \cite{menon2014motion,han2020toward}, and a harvesting platform drives along a
-crop row \cite{zhu2026fast,zhang2025parallel}. In both, an arm can reach a
-given target only while the motion carries it past: we call that stretch of the motion the
-arm's \emph{pick window} for the target. Once the windows of every arm have closed, the
-target is lost.
+crop row \cite{zhu2026fast,zhang2025parallel}. In both, an arm can reach a given target
+only while the motion carries it past. We call that stretch of the motion the arm's
+\emph{pick window} for the target. Once the windows of every arm have closed, the target
+is lost.
 
 Two things make this hard. First, one arm is slow (harvesting arms have averaged tens of
 seconds per fruit \cite{bac2014harvesting}), so systems carry several
 \cite{huang2015robust,zhu2026fast,zhang2025parallel,lu2026closed,liu2026conflict}. Arms
 whose reaches overlap must keep out of each other's way, and with the targets moving,
-waiting is not free: an arm that waits for its neighbor may watch the window of its next
+waiting is not free. An arm that waits for its neighbor may watch the window of its next
 target close. Second, obstacles among the targets, such as branches and trellis wires in
 an orchard, shorten the windows, split them in two, or close particular approach
 directions and arm postures while leaving others open. Which target an arm should pick
-next, and when, depends on when each window closes, and obstacles change those deadlines
-in ways a planner that ignores them cannot see.
+next depends on when each window closes, and obstacles change those deadlines in ways a
+planner that ignores them cannot see.
 
-Earlier work handles only some of these. Conveyor-picking planners handle one object
-at a time \cite{menon2014motion,cowley2013perception,islam2021provably,akinola2021dynamic};
-work that orders the picks or coordinates several robots along a conveyor does so without
-obstacles \cite{han2020toward,huang2015robust}; and in the closest setting, two arms
-picking moving objects in a shared workspace, the only obstacle is the belt and the arms
-are kept apart only at their end effectors \cite{tika2020optimal}. Harvesters designed to
-pick while moving stack Cartesian arms that can block each other only vertically
-\cite{zhu2026fast} or keep their arms in separate areas \cite{zhang2025parallel};
-harvesters whose jointed arms overlap stop the vehicle to pick
-\cite{lu2026closed,liu2026conflict,williams2019robotic}; and none plans around branches,
-although branches matter: on a dual-arm apple harvester, branches and leaves caused over
-half of the failed picks \cite{lammers2024development}.
+Earlier work handles only some of these. Conveyor-picking planners handle one object at a
+time \cite{menon2014motion,akinola2021dynamic}, and work that orders the picks or
+coordinates several robots along a conveyor does so without obstacles
+\cite{han2020toward,huang2015robust}. Harvesters designed to pick while moving stack
+Cartesian arms that can block each other only vertically \cite{zhu2026fast} or keep their
+arms in separate areas \cite{zhang2025parallel}. Harvesters whose jointed arms overlap stop
+the vehicle to pick \cite{lu2026closed,liu2026conflict,williams2019robotic}. None of them
+plans around branches, although on a dual-arm apple harvester, branches and leaves caused
+over half of the failed picks \cite{lammers2024development}.
 
-We study the case where all three meet: overlapping jointed arms, picking targets that move
-past them, among obstacles. We compute pick windows per target, arm and \emph{mode}, where
-a mode is an approach direction together with an arm posture (one of the arm's inverse
-kinematics branches, eight for a UR5e), because a pick follows the target and cannot
-switch posture or direction partway. The planner schedules each arm by window deadlines
-and coordinates the arms by timing, either taking turns or choosing the next trips of all
-free arms together (the \method{joint schedule}), with a timed arm-to-arm check that
-provably keeps a clearance. The formulation uses only the relative motion between the arms
-and the targets, so it does not depend on what the targets are or what carries them: it
-applies wherever the targets and the obstacles among them move past the arms along a
-straight line at a constant speed, and each target is seen before it comes into reach.
-
-We test it on one such setting, a simulated apple harvester (\cref{fig:scene}). Trellised
-apple orchards train the trees into a narrow fruit wall that a platform can drive along,
-which suits picking while moving, but branches and trellis wires sit among the apples. Our
-harvester carries three UR5e arms 0.8\,m apart, so their reaches overlap, which makes it a
-demanding test of both the pick windows and the coordination.
+We study the case where all three meet, with overlapping jointed arms picking targets that
+move past them among obstacles. We compute pick windows per target, arm and \emph{mode},
+where a mode is an approach direction together with an arm posture, because a pick follows
+the target and cannot switch either partway. The planner schedules each arm by window
+deadlines and coordinates the arms by timing, either taking turns or choosing the next
+trips of all free arms together (the \method{joint schedule}), with a timed arm-to-arm
+check that provably keeps a clearance. The formulation uses only the relative motion
+between the arms and the targets, so it applies wherever targets and obstacles move past
+the arms along a straight line at a constant speed and each target is seen before it comes
+into reach. We test it on a simulated apple harvester that drives along a trellised fruit wall with
+three UR5e arms 0.8\,m apart, whose reaches overlap (\cref{fig:scene}).
 
 Our contributions are:
 \begin{enumerate}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
   \item \textbf{Obstacle-aware pick windows per mode for targets moving past the arms},
-  and measurements of how often branches block, shorten or split them in simulated
-  apple rows.
+  and measurements of how often branches block, shorten or split them.
   A planner that ignores the branches delivers only \ObDeliveredFast--\ObDeliveredSlow\%
-  of the picks it sets out for; pick windows reach the throughput of a planner that
+  of the picks it sets out for. Pick windows reach the throughput of a planner that
   checks every trip for collisions, at about half the planning time.
   \item \textbf{A joint schedule for overlapping arms when waiting costs targets},
   compared with taking turns and with the strategies of prior work: fixed zones
@@ -169,101 +160,55 @@ Our contributions are:
   on how far the gap between two arms can dip between checks (\cref{prop:safety}).
 \end{enumerate}
 
-\begin{figure*}[t]
+\begin{figure}[t]
   \centering
   \includegraphics[width=\linewidth]{scene}
-  \caption{The test case: three UR5e arms with suction cups on a harvester that drives
-  along a trellised apple wall (left: view along the row; right: from above and behind).
-  The arms are 0.8\,m apart, so their reaches overlap, and they share one bin. Trellis
-  wires, trunks, limbs and side shoots are the obstacles.}
+  \caption{The test case, three UR5e arms with suction cups on a harvester that drives
+  along a trellised apple wall, seen along the row (left) and from above and behind
+  (right). The arms share one bin. Trellis wires, trunks, limbs and side shoots are the
+  obstacles.}
   \label{fig:scene}
-\end{figure*}
+\end{figure}
 
 % ======================================================================================
 \section{Related Work}
 \label{sec:related}
 
-\paragraph{Harvesters that pick while moving.}
 Zhu and Vougioukas schedule many Cartesian arms on a simulated harvester that drives
-continuously: the arms stacked in each of its fixed frames yield to each other vertically,
-and a binary search finds the fastest vehicle speed with a feasible schedule; they assume
-that branches block no fruit \cite{zhu2026fast}. Pueyo Svoboda balances the work of such
-arm arrays while keeping at least 95\% of the fruit picked \cite{pueyo2024improving}.
-Zhang \etal pick white asparagus with two arms in independent areas while the machine
-moves, and a second arm saves 45\% of the time \cite{zhang2025parallel}. Earlier work
-orders the picks of a moving multi-arm melon harvester
-\cite{zion2014harvest,mann2016combinatorial} and divides the work among arms in separate
-cells on a moving \cite{arikapudi2023robotic} or stop-and-go platform
-\cite{barnett2020work}.
+continuously. The arms stacked in each of its fixed frames yield to each other vertically,
+and branches are assumed to block no fruit \cite{zhu2026fast}. Zhang \etal pick white
+asparagus with two arms in independent areas while the machine moves
+\cite{zhang2025parallel}. Harvesters whose jointed arms share a workspace stop the
+vehicle to pick. Lu \etal coordinate two tomato-picking arms with temporal staggering,
+waiting outside the shared zone and repair during execution \cite{lu2026closed}, Liu \etal
+delay the later of two strawberry-picking arms when their picks come close
+\cite{liu2026conflict}, and Williams \etal keep four kiwifruit arms 150\,mm apart
+\cite{williams2019robotic}. There waiting costs time but not fruit.
 
-\paragraph{Harvesters whose jointed arms overlap stop to pick.}
-Lu \etal coordinate two arms in a shared tomato workspace with temporal staggering,
-waiting outside the shared zone and repair during execution, cutting the completion time
-by 19.9\% over an asynchronous baseline; the chassis stays in place while the arms pick
-\cite{lu2026closed}. Liu \etal assign strawberries to two arms with a genetic--cheetah
-optimization and delay the later arm when two picks come close, saving 18--35\% of the
-time over a spatial partition; the vehicle moves 0.8\,m between picking stops
-\cite{liu2026conflict}. Williams \etal's four jointed kiwifruit arms share clusters, kept
-150\,mm apart, while the platform stops to pick \cite{williams2019robotic}. Other dual-
-and multi-arm harvesters split the canopy by height \cite{yoshida2022automated} or into
-dynamic zones \cite{yan2025task}, order each arm's picks with a genetic algorithm
-\cite{huang2024design}, learn the allocation by reinforcement learning
-\cite{li2023multiarm,li2023system,guo2025dynamic,xie2025dynamic}, or learn where a
-dual-arm robot should stop \cite{li2024intermittent}; Lammers \etal build a dual-arm apple
-harvester whose arms share one vacuum system; it does not plan around branches, and
-branches and leaves caused over half of its failed picks \cite{lammers2024development}.
-Where these papers say how the vehicle moves, it stands still while the arms pick
-\cite{huang2024design,li2024intermittent,lammers2024development}, as for the three robots
-above, so waiting costs time but not fruit.
-
-\paragraph{Obstacles and picking order.}
-Bac \etal plan single-arm motions among the dense stems of sweet pepper and choose grasp
-poses that avoid them \cite{bac2016analysis}; van Henten \etal plan collision-free motions
-of a cucumber-picking arm with A* \cite{vanhenten2003collision}. Arikapudi and Vougioukas
-measure how canopy constraints and the range of approach directions limit the fruit a
-telescoping arm can reach \cite{arikapudi2021robotic}, the closest analysis to our
-per-mode windows. Kurtser and Edan order a robot's sensing and picking as a
-traveling-salesman problem \cite{kurtser2020planning}, and Fei and Vougioukas raise the
-throughput of a harvest platform with human pickers by controlling its speed and the
-pickers' heights \cite{fei2024robotic}.
-
-\paragraph{Moving targets and planning in time.}
-Conveyor picking plans a pickup at the earliest feasible point on a target's path
-\cite{menon2014motion}, fixes the pick time \cite{cowley2013perception}, replans within a
-guaranteed time \cite{islam2021provably} or keeps only the grasps an arm can still reach
-\cite{akinola2021dynamic}; all handle one object at a time. Han \etal show that greedy
-picking orders on a conveyor are not optimal and plan over a finite horizon
-\cite{han2020toward}, and Huang \etal coordinate several robots along a conveyor with
-dispatching rules \cite{huang2015robust}, without obstacles. Closest to our setting, Tika
-\etal schedule two arms that pick moving objects into moving trays in a shared workspace
-and plan their motions with model predictive control \cite{tika2020optimal}; the only
-obstacle is the belt, the arms are kept apart only at their end effectors, and the
-schedule ignores when objects leave reach. Our windows apply the idea of planning over
-safe time intervals \cite{phillips2011sipp,hsu2002randomized} to the times a target is
-reachable. Multi-arm motion planners search the arms' composite configuration space
-\cite{shome2020drrt} or learn to coordinate many arms reaching in a shared workspace
-\cite{lai2025roboballet}; we coordinate by timing instead, since the arms set off at
-different times and pulls end at random.
-
-In short, harvesters designed to pick while moving stack Cartesian arms or keep their arms
-apart, harvesters whose jointed arms overlap stop to pick, and none plans around branches.
-This paper studies jointed arms with overlapping reaches, picking from a moving carrier,
-among obstacles.
+Bac \etal choose grasp poses that avoid the dense stems of sweet pepper
+\cite{bac2016analysis}, and Arikapudi and Vougioukas measure how canopy constraints and
+the range of approach directions limit the fruit a telescoping arm can reach
+\cite{arikapudi2021robotic}, the closest analysis to our per-mode windows. Closest to our
+setting among moving targets, Tika \etal schedule two arms that pick moving objects into
+moving trays in a shared workspace \cite{tika2020optimal}. The only obstacle is the belt, the
+arms are kept apart only at their end effectors, and the schedule ignores when objects
+leave reach. Our windows apply the idea of planning over safe time intervals
+\cite{phillips2011sipp} to the times a target is reachable. Multi-arm motion planners
+search the arms' composite configuration space \cite{shome2020drrt}. We coordinate by
+timing instead, since the arms set off at different times and pulls end at random.
 
 % ======================================================================================
 \section{Problem Formulation}
 \label{sec:problem}
 
 \paragraph{Carrier, arms and targets.}
-A carrier moves at constant speed $v$ along the $x$ axis; its position at time $t$ is
+A carrier moves at constant speed $v$ along the $x$ axis, so its position at time $t$ is
 $s(t)=s_0+vt$. Arms $a\in\mathcal{A}$ are mounted on it, side by side along $x$. Targets
 $i\in\mathcal{I}$ are spheres with centers $p_i$ and radii $r_i$, fixed in the world, as
 are the obstacles $\mathcal{O}$ (capsules for wires, trunks, limbs and shoots). A front
 camera reveals each target a fixed distance before the first arm can reach it. On a
-conveyor the arms are fixed and the targets move, with any obstacles among them, such as
-other objects on the belt; obstacles fixed beside the belt, such as guard rails or sensor
-mounts, stay put relative to the arms and count as part of the carrier. Only the relative
-position $s$ matters below.
+conveyor the targets and the objects among them move instead, and obstacles fixed beside
+the belt count as part of the carrier. Only the relative position $s$ matters below.
 
 \paragraph{Modes and pick windows.}
 A pick approaches a target along one of a set of directions $\mathcal{D}$ (straight at the
@@ -284,23 +229,22 @@ the set of such positions,
   \label{eq:window}
 \end{equation}
 a union of intervals, and $W^0_{i,a,m}$ is the same set with $\mathcal{O}=\emptyset$
-(the window an obstacle-blind planner sees). Obstacles can only remove positions:
+(the window an obstacle-blind planner sees). Obstacles can only remove positions, so
 $W_{i,a,m}\subseteq W^0_{i,a,m}$ (\cref{fig:windows}). A target is \emph{reachable} if
 some window is not empty. Windows are defined in carrier position, not time, so they do
-not depend on the speed. Each arm's windows ignore the other arms; keeping the arms apart
-is the coordinator's job.
+not depend on the speed. They ignore the other arms, which the coordinator keeps apart.
 
 \paragraph{Trips.}
 On a trip, an arm moves from its waiting pose through the free space in front of the
 obstacles to $S_i^d$ and straight onto the target, holds the cup on it while the carrier
 moves on (the \emph{pull}), backs off along the same line, and travels to its drop spot
 over the bin. The pull lasts a random time $\tau_i\sim U[0.5,2]$\,s that is unknown until
-it ends. The arm must be able to back off before its window closes, so a pull still going
-at that point is abandoned and the target is missed or left for another arm.
+it ends. The arm must back off before its window closes, so a pull still going at that
+point is abandoned and the target is missed or left for another arm.
 
 \paragraph{Constraints and objective.}
 Every motion respects the UR5e's joint speed and acceleration limits and keeps the
-clearance $c$ from obstacles; two arms, including a target carried by either, keep $c$
+clearance $c$ from obstacles. Two arms, including a target carried by either, keep $c$
 from each other. Planning happens online, as targets come into view, and its time is
 charged to the clock. We maximize the number of targets picked per minute over a long
 stretch of row, and also report the share of reachable targets picked.
@@ -311,69 +255,63 @@ stretch of row, and also report the share of reachable targets picked.
 
 \subsection{Pick windows}
 
-To compute the windows of one target for one arm, we sample carrier positions every
-1\,cm over the range where the target can be in reach. At each sample and for each
-approach direction we solve the inverse kinematics of the contact and standoff poses, and
-for every branch available at both we check the two configurations with and without the
+To compute one arm's windows for a target, we sample carrier positions every 1\,cm, solve
+the inverse kinematics of the contact and standoff poses for each approach direction, and
+check the configurations of every branch available at both, with and without the
 obstacles. Each run of feasible samples is one window, its ends refined by bisection to
-1\,mm. The thinnest obstacle, a 4\,mm wire with the 2\,cm clearance on both sides,
-blocks more than 4\,cm of travel, so sampling every 1\,cm cannot miss a blocked stretch.
-Windows are computed once per row and reused at every speed and by every method.
-
+1\,mm. The thinnest obstacle, a 4\,mm wire with the 2\,cm clearance on both sides, blocks
+more than 4\,cm of travel, so sampling every 1\,cm cannot miss a blocked stretch. Windows
+are computed once per row and shared by every method and speed.
 
 \begin{figure}[t]
   \centering
   \includegraphics[width=\linewidth]{windows}
-  \caption{Pick windows of the front arm. (a) Eighteen consecutive apples of a test row:
-  each apple's window without branches (gray) and its pick window (blue). Branches block
-  some apples outright, shorten others, and split a few. (b) One apple of (a), approach
-  by approach, with a thin lane per arm posture: branches close \FigWindowsClosed{} of
-  its \FigWindowsModes{} modes while its overall window barely changes. This apple was
-  chosen as the one in the stretch with the most modes closed among those whose window
-  loses under 2\%.}
+  \caption{Pick windows of the front arm. (a) Eighteen consecutive apples of a test row,
+  with each apple's window without branches (gray) and its pick window (blue). Branches
+  block some apples outright, shorten others, and split a few. (b) One apple of (a),
+  approach by approach, with a thin lane per arm posture. Branches close
+  \FigWindowsClosed{} of its \FigWindowsModes{} modes while its overall window barely
+  changes. This apple was chosen as the one in the stretch with the most modes closed
+  among those whose window loses under 2\%.}
   \label{fig:windows}
 \end{figure}
 
 \subsection{Trips}
 
-Travel to and from the target is planned in the carrier's frame, against the carrier, the
-bin and the arm itself, with our own RRT-Connect \cite{kuffner2000rrt} and shortcutting,
-seeded per plan so that every run repeats exactly. Paths are timed with TOPP-RA
-\cite{pham2018new} against the UR5e's rated joint speeds and an acceleration limit of
-6\,rad/s$^2$. The approach, pull and retreat follow the target along the approach line
-with analytic inverse kinematics \cite{uranalyticik}, easing from the carrier's speed to
-rest in 0.3\,s. Every timed motion except the pull is then replayed against the moving
-obstacles, with samples no more than 0.01\,rad of joint motion and 2\,mm of carrier travel
-apart. The pull needs no replay: it holds the cup on the target at carrier positions its
-pick window has already checked. A plan whose replay fails is planned again around a
-snapshot of the row; the pick window guarantees the approach line, so the replay rarely
-fails near the target.
+Travel to and from the target is planned in the carrier's frame against the carrier, the
+bin and the arm itself, with RRT-Connect \cite{kuffner2000rrt} and shortcutting, seeded per
+plan so that every run repeats exactly. Paths are timed with TOPP-RA \cite{pham2018new}
+against the UR5e's rated joint speeds and an acceleration limit of 6\,rad/s$^2$. The
+approach, pull and retreat follow the target along the approach line with analytic inverse
+kinematics \cite{uranalyticik}. Every timed motion except the pull, which its pick window
+has already checked, is then replayed against the moving obstacles at steps of at most
+0.01\,rad of joint motion and 2\,mm of carrier travel. A plan whose replay fails is planned
+again around a snapshot of the row.
 
 \subsection{Scheduling one arm by window deadlines}
 
 Each arm picks by earliest deadline first. A target's deadline is the last carrier
 position at which a pull of the assumed length (1.25\,s) and the retreat still fit in a
-window, on any arm that may still try it: the front arm then goes first for targets the
+window, on any arm that may still try it. The front arm then goes first for targets the
 arms behind it cannot reach. Targets the arm can start on within 1\,s come first, by
-deadline; targets that need a wait come after, soonest first, so the arm never idles while
-another target is ready. For each target the modes are tried from the soonest landing
-(when the cup reaches the target). A decision tries at most 5 targets and 15 trip plans.
-To keep the arms working on different parts of the wall, a target within 45\,cm along the
-row and 30\,cm in height of another arm's current target ranks as if its deadline came
-15\,s later. These settings were tuned on separate rows and are the same for every
-method.
+deadline, and targets that need a wait come after, soonest first. For each target the
+modes are tried from the soonest landing (when the cup reaches the target). A decision
+tries at most 5 targets and 15 trip plans. A target within 45\,cm along the row and
+30\,cm in height of another arm's current target ranks as if its deadline came 15\,s
+later, which spreads the arms along the wall. These settings were tuned on separate rows
+and are the same for every method.
 
 \subsection{Keeping overlapping arms apart}
 
-Each arm's committed motion is a \emph{timeline}: consecutive timed segments ending in a
+Each arm's committed motion is a \emph{timeline}, a sequence of timed segments ending in a
 pose where it can wait. A plan is committed only if it stays clear of every other arm's
-timeline, and a commitment is never changed by another arm (first to plan keeps it).
-Because pulls end at random, a trip reserves the longest pull; an arm whose pull ends
-early may leave early if its new way out is clear.
+timeline, and a commitment is never changed by another arm. Because pulls end at random,
+a trip reserves the longest pull, and an arm whose pull ends early may leave early if its
+new way out is clear.
 
 Whether two timelines stay clear is checked by conservative advancement. At a check the
 exact gap between the two arms (links, tools and carried targets) is computed by MuJoCo's
-pairwise distance function \cite{todorov2012mujoco}; the next check comes just before the
+pairwise distance function \cite{todorov2012mujoco}. The next check comes just before the
 arms could have used up the spare gap.
 
 \begin{proposition}\label{prop:safety}
@@ -397,23 +335,23 @@ clearance $c=2$\,cm throughout. A 4\,s motion with both arms in the shared space
 60--530 checks, with a median of 150.
 % scripts/count_arm_checks.py (103 random motion pairs that stay clear, seeded).
 
-\subsection{Coordination: take turns and the joint schedule}
+\subsection{Taking turns and the joint schedule}
 
 \paragraph{Take turns.} When an arm comes free it plans its next trip around every other
 arm's timeline. If the best trip clashes, the arm delays it by 1, 2, 4, \dots\ steps of
 0.1\,s until it is clear, then tries the steps in between for the earliest clear one, and
-plans the trip again from there; among the candidate targets it then applies the deadline
+plans the trip again from there. Among the candidate targets it then applies the deadline
 rule using the landing times the waits produce.
 
 \paragraph{Joint schedule.} Taking turns lets the first arm to come free take the most
 urgent target and only then see whether it is in a neighbor's way. The joint schedule
 (\cref{alg:joint}) instead chooses, together, the next trips of all arms that have not
 set off, as multi-arm harvesters with shared workspaces assign fruit to all arms at once
-\cite{lu2026closed,liu2026conflict,zhu2026fast}. Each joining arm's options are planned
-on their own around the arms already under way; one option per arm is chosen so that no
-target is taken twice and every pair is clear, maximizing the number of arms with a trip
-and then landing as early as possible (the smallest sum of landing times). Doing nothing new is always an option and was clear
-before, so a choice always exists. Motion under way never changes.
+\cite{lu2026closed,liu2026conflict,zhu2026fast}. Each arm's options are planned around the
+arms already under way, and one option per arm is chosen so that no target is taken twice
+and every pair is clear, maximizing the number of arms with a trip and then landing as
+early as possible. Doing nothing new is always an option and was clear before, so a choice
+always exists. Motion under way never changes.
 
 \begin{algorithm}[t]
   \caption{Joint-schedule decision when an arm comes free}
@@ -423,66 +361,62 @@ before, so a choice always exists. Motion under way never changes.
     \For{each arm $a\in J$}
       \State $\mathit{Opt}_a\gets\{\text{nothing new}\}\cup\{\text{its current trip}\}$
       \For{each of $a$'s best targets $i$ by deadline}
-        \State plan a trip to $i$ around the arms under way; add it to $\mathit{Opt}_a$
+        \State plan a trip to $i$ around the arms under way and add it to $\mathit{Opt}_a$
       \EndFor
     \EndFor
     \State choose $o\in\prod_{a\in J}\mathit{Opt}_a$ with distinct targets and every pair
       $(o_a,o_b)$ clear (timed check), maximizing $(\#\text{trips},-\sum
       t_\text{contact})$
-    \State commit $o$; an arm left without a trip decides alone (take turns)
+    \State commit $o$, and an arm left without a trip decides alone (take turns)
   \end{algorithmic}
 \end{algorithm}
 
-\paragraph{Planning time.} One onboard computer plans for all arms, one decision at a
-time. Each decision is charged a fixed 0.3\,s of simulated time (per arm in a joint
-decision), however many trip plans it tries, and the planners stop after a fixed number of
-iterations rather than a time limit, so that runs repeat exactly; the real planning time
-is recorded.
-
 % ======================================================================================
+\iffullpaper
 \section{Experiments}
 \label{sec:experiments}
 
 \paragraph{Setup.} We simulate the harvester kinematically in MuJoCo
 \cite{todorov2012mujoco} with the UR5e model from MuJoCo Menagerie \cite{menagerie2022}.
-Three arms stand 0.8\,m apart on 0.4\,m pedestals, their bases 1.35\,m above the ground and
-0.55\,m from the wall; each carries a suction cup on a 15\,cm tube. Random rows have apples
-at 30 per meter in the 0.9--2.1\,m band the arms reach, trellis wires every 0.5\,m, a trunk
-every 0.9\,m, limbs trained along the wires and short shoots toward the aisle. All motions
-keep 2\,cm from obstacles and from the other arms; the camera sees an apple 1.5\,m of
-travel before its first window opens.
+The three arms stand 0.8\,m apart with their bases 1.35\,m above the ground and 0.55\,m
+from the wall, each with a suction cup on a 15\,cm tube. Random rows have apples at 30
+per meter in the 0.9--2.1\,m band the arms reach, trellis wires every 0.5\,m, a trunk
+every 0.9\,m, limbs trained along the wires and short shoots toward the aisle. The camera
+sees an apple 1.5\,m of travel before its first window opens.
 
 \paragraph{Rows and measurement.} Each method runs on the same \Rows{} rows of 10\,m (seeds
 fixed before any result and never used for tuning) with the same random draws, at 1.5 and
 3\,cm/s. To avoid the row's ends, where arms wait for the first apples, we count only apples
 between 1\,m and 9\,m and divide by the time the vehicle takes to pass that stretch.
-Methods are compared row by row; intervals are 95\% $t$-intervals over the rows.
+Methods are compared row by row, with 95\% $t$-intervals over the rows.
+
+\paragraph{Planning time.} One onboard computer plans for all arms, one decision at a
+time. Each decision is charged a fixed 0.3\,s of simulated time (per arm in a joint
+decision), however many trip plans it tries. The planners stop after a fixed number of
+iterations rather than a time limit, so that runs repeat exactly, and the real planning
+time is recorded.
 
 \paragraph{Methods.}
 \begin{itemize}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
   \item \method{Joint schedule} and \method{take turns} (ours, \cref{sec:method}).
   \item \method{Fixed zones}: each arm picks only in its slice of the wall, split at the
-  midpoints between the arms, as harvesters that keep their arms apart or in fixed frames
-  \cite{zhang2025parallel,zhu2026fast}.
+  midpoints between the arms \cite{zhang2025parallel,zhu2026fast}.
   \item \method{Wait outside}: an arm sets off for a target in a shared strip anyway and
-  waits at the strip's edge until it is free, following Lu \etal's rule
-  \cite{lu2026closed}.
-  \item \method{Obstacle blind}: take turns planned as if there were no branches; an arm
+  waits at the strip's edge until it is free \cite{lu2026closed}.
+  \item \method{Obstacle blind}: take turns planned as if there were no branches. An arm
   that touches one stops (as a torque limit stops a real arm \cite{williams2019robotic}),
-  backs out, and the pick fails, as in harvesters that assume no obstacles
-  \cite{zhu2026fast}.
+  backs out, and the pick fails.
   \item \method{Check each trip}: take turns choosing targets by the windows without
-  branches but checking every motion, the pull included, against them, as a planner
-  without pick windows would; a mode whose trip failed is retried after 5\,cm of travel.
+  branches but checking every motion, the pull included, against them. A mode whose trip
+  failed is retried after 5\,cm of travel.
   \item \method{Separated arms}: the joint schedule with the arms 2\,m apart, so their
-  reaches never overlap, each with its own bin; the machine grows from 2.6\,m to 5.0\,m.
+  reaches never overlap, each with its own bin. The machine grows from 2.6\,m to 5.0\,m.
   \item \method{Stop-and-go}: the vehicle stops every 2.99\,m (the stretch the three arms
   cover together), the arms pick everything in reach, and it drives on at 0.3\,m/s
   \cite{liu2026conflict}.
 \end{itemize}
 
 % ======================================================================================
-\iffullpaper
 \section{Results}
 \label{sec:results}
 
