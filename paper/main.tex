@@ -16,6 +16,21 @@
 % (cvpr.sty loads natbib with numbered citations, caption, subcaption, booktabs,
 % graphicx, xcolor, amsmath and amssymb.)
 
+% Fonts: cvpr.sty sets Times with the `times' package, which XeTeX (Tectonic, how we build)
+% cannot load in its Unicode encoding: the text fell back to Latin Modern. Under XeTeX or
+% LuaTeX, load the TeX Gyre clones of the same fonts instead (Times text, Helvetica sans,
+% Courier mono); pdfLaTeX keeps the template's own setting. Math stays Computer Modern, as
+% with `times'.
+\usepackage{iftex}
+\iftutex
+  \usepackage{fontspec}
+  \defaultfontfeatures{Extension=.otf, UprightFont=*-regular, BoldFont=*-bold,
+    ItalicFont=*-italic, BoldItalicFont=*-bolditalic}
+  \setmainfont{texgyretermes}
+  \setsansfont{texgyreheros}
+  \setmonofont{texgyrecursor}
+\fi
+
 \usepackage{amsfonts}
 \usepackage{amsthm}
 \usepackage{algorithm}
@@ -31,8 +46,9 @@
 \newtheorem{proposition}{Proposition}
 
 % Introduction-and-methods version: intro_methods.tex defines \IntroMethodsOnly and then
-% loads this file. It leaves out the abstract and every section but the introduction,
-% problem formulation and method, and hides the [TODO] notes.
+% loads this file. It puts a placeholder in place of the abstract (which quotes results),
+% keeps the introduction, related work, problem formulation, method and experimental setup,
+% leaves out the results, discussion and conclusion, and hides the [TODO] notes.
 \newif\iffullpaper \fullpapertrue
 \ifdefined\IntroMethodsOnly \fullpaperfalse \renewcommand{\todo}[1]{}\fi
 
@@ -71,6 +87,12 @@ trips of all arms together picks \JsOverTtSlow{} more apples per minute than tak
 turns and beats fixed zones and waiting outside a shared zone; spacing the arms apart
 picks slightly more again, at twice the machine length.
 \todo{check the abstract against the final results and the 8-page version}
+\end{abstract}
+\else
+% Introduction-and-methods version: the abstract quotes results, so it waits for the final
+% paper.
+\begin{abstract}
+\emph{To be written for the final paper, with the results.}
 \end{abstract}
 \fi
 
@@ -158,7 +180,6 @@ Our contributions are:
 \end{figure*}
 
 % ======================================================================================
-\iffullpaper
 \section{Related Work}
 \label{sec:related}
 
@@ -227,7 +248,6 @@ In short, harvesters designed to pick while moving stack Cartesian arms or keep 
 apart, harvesters whose jointed arms overlap stop to pick, and none plans around branches.
 This paper studies jointed arms with overlapping reaches, picking from a moving carrier,
 among obstacles.
-\fi
 
 % ======================================================================================
 \section{Problem Formulation}
@@ -415,7 +435,6 @@ Each plan is charged 0.3\,s of simulated time (per arm in a joint decision) and 
 number of tries, so that runs repeat exactly; the real planning time is recorded.
 
 % ======================================================================================
-\iffullpaper
 \section{Experiments}
 \label{sec:experiments}
 
@@ -458,6 +477,7 @@ Methods are compared row by row; intervals are 95\% $t$-intervals over the rows.
 \end{itemize}
 
 % ======================================================================================
+\iffullpaper
 \section{Results}
 \label{sec:results}
 

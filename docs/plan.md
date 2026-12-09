@@ -565,6 +565,11 @@ claimed for any targets and obstacles that move together past the arms along a s
 a known speed, each seen before it comes into reach. The agent drafted it for the user to
 rewrite. For the intermediate submission (Introduction and Methods only, due 2026-12-08),
 `paper/intro_methods.tex` builds that part of `main.tex`. Author block filled in the same day.
+After comparing it with the course's example papers (same day, the user), the intermediate
+version also prints the related work (every example has it inside or right after its
+introduction) and the experimental setup and baselines (the examples say how the method will
+be tested before any results), and puts "to be written" in place of the abstract, which quotes
+results. Results, discussion and conclusion stay out.
 
 ## Sim-only simplifications (state them in the paper)
 
@@ -590,7 +595,9 @@ words what it does, how to run it and what to look at.
 
 **Deadline: the final paper is due Dec 10** (confirmed by the user 2026-12-01; there is no
 draft or peer-review step). **Format** (decided 2026-12-01): the CVPR template, final
-version (author block, no line numbers), as the course's example papers use; **at most 8
+version (author block, no line numbers), as the course's example papers use, in Times as the
+template sets it (under XeTeX/Tectonic `main.tex` loads the TeX Gyre clones, since the
+template's `times` package falls back to Latin Modern there; fixed 2026-12-08); **at most 8
 pages including references**, so about 7 pages for text, figures and tables
 (docs/example-papers.md). The schedule from M3 on was compressed the same day: the
 sweep running now is the results set, the stretch work and a second sweep are cut, and a
