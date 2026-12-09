@@ -211,9 +211,10 @@ dynamic zones \cite{yan2025task}, order each arm's picks with a genetic algorith
 \cite{li2023multiarm,li2023system,guo2025dynamic,xie2025dynamic}, or learn where a
 dual-arm robot should stop \cite{li2024intermittent}; Lammers \etal build a dual-arm apple
 harvester whose arms share one vacuum system and do not plan around branches; branches and
-leaves caused over half of its failed picks \cite{lammers2024development}. These robots
-pick while parked or move stop-and-go, so waiting costs time but not fruit. \todo{confirm
-for yoshida, yan, huang, xie, li2023system}
+leaves caused over half of its failed picks \cite{lammers2024development}. Where these
+papers say how the vehicle moves, it stands still while the arms pick
+\cite{huang2024design,li2024intermittent,lammers2024development}, as for the three robots
+above, so waiting costs time but not fruit.
 
 \paragraph{Obstacles and picking order.}
 Bac \etal plan single-arm motions among the dense stems of sweet pepper and choose grasp
@@ -284,10 +285,10 @@ the set of such positions,
 \end{equation}
 a union of intervals, and $W^0_{i,a,m}$ is the same set with $\mathcal{O}=\emptyset$
 (the window an obstacle-blind planner sees). Obstacles can only remove positions:
-$W_{i,a,m}\subseteq W^0_{i,a,m}$. A target is \emph{reachable} if some window is not
-empty. Windows are defined in carrier position, not time, so they do not depend on the
-speed. Each arm's windows ignore the other arms; keeping the arms apart is the
-coordinator's job.
+$W_{i,a,m}\subseteq W^0_{i,a,m}$ (\cref{fig:windows}). A target is \emph{reachable} if
+some window is not empty. Windows are defined in carrier position, not time, so they do
+not depend on the speed. Each arm's windows ignore the other arms; keeping the arms apart
+is the coordinator's job.
 
 \paragraph{Trips.}
 A trip takes an arm from its waiting pose through the free space in front of the obstacles
@@ -392,7 +393,8 @@ $g(t)\ge g(t_k)-(\Phi(t)-\Phi(t_k))\ge g(t_k)-(g(t_k)-c+\epsilon)=c-\epsilon$.
 \end{proof}
 We use $\epsilon=2$\,mm and plan with $c+3$\,mm, so every committed plan keeps the true
 clearance $c=2$\,cm throughout. A 4\,s motion with both arms in the shared space takes
-25--330 checks. \todo{check these counts; quote the run time of a check}
+60--530 checks, 150 in the median.
+% scripts/count_arm_checks.py (103 random motion pairs that stay clear, seeded).
 
 \subsection{Coordination: take turns and the joint schedule}
 
