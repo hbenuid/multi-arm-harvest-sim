@@ -1,7 +1,7 @@
 """Every figure and table of the paper, from the sweep's records (M4), into paper/figures/.
 
     uv run python scripts/make_figures.py              # all of them
-    uv run python scripts/make_figures.py --no-render  # skip the MuJoCo scene picture
+    uv run python scripts/make_figures.py --no-render  # skip the MuJoCo pictures
 
 - results.pdf        apples per minute by method at both speeds: (a) how the arms share
                      the wall, (b) what each method knows about the branches
@@ -11,6 +11,7 @@
 - numbers.tex        a \\newcommand for every number the text quotes, so the text and
                      the data cannot drift apart (\\input{figures/numbers} in the preamble)
 - scene.png          the harvester and a row (scripts/render_scene.py)
+- frames.png         frames of a test run of the joint schedule (scripts/render_frames.py)
 - windows.pdf        pick windows of a stretch of a sweep row, and one apple mode by mode
 
 Every number is over the middle of the row (docs/plan.md, "Metrics"); intervals are 95%
@@ -646,7 +647,7 @@ def mode_use(groups, nums):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--no-render", action="store_true", help="skip the scene picture")
+    parser.add_argument("--no-render", action="store_true", help="skip the MuJoCo pictures")
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     setup()
@@ -672,6 +673,7 @@ def main():
     table_results(groups, stop_go, speeds, OUT / "table_results.tex", nums)
 
     # Paired comparisons the text quotes.
+    fz_rows = 0  # rows (at either speed) where the joint schedule beats fixed zones
     for v in speeds:
         s = SPEED_KEY[v]
         for m in ("take turns", "fixed zones", "wait outside", "check each trip"):
@@ -679,11 +681,16 @@ def main():
             nums.add(f"JsOver{KEYS[m]}{s}", mean)
             nums.add(f"JsOver{KEYS[m]}Ci{s}", half)
             nums.add(f"JsOver{KEYS[m]}Rows{s}", str(better))
+            fz_rows += better if m == "fixed zones" else 0
         for m in ("check each trip", "obstacle blind"):
             mean, half, better, n = paired(groups["take turns"][v], groups[m][v])
             nums.add(f"TtOver{KEYS[m]}{s}", mean)
             nums.add(f"TtOver{KEYS[m]}Ci{s}", half)
             nums.add(f"TtOver{KEYS[m]}Rows{s}", str(better))
+        # The other way round as well, so the text can say "check each trip is ahead on ...".
+        mean, half, better, n = paired(groups["check each trip"][v], groups["take turns"][v])
+        nums.add(f"CeOverTt{s}", mean)
+        nums.add(f"CeOverTtRows{s}", str(better))
         mean, half, better, n = paired(groups["separated"][v], groups["joint schedule"][v])
         nums.add(f"SepOverJs{s}", mean)
         nums.add(f"SepOverJsCi{s}", half)
@@ -697,6 +704,8 @@ def main():
         nums.add(f"ObFailedPerRun{s}", failed / len(blind), 0)
         touches = np.mean([r["summary"].get("hits", 0) for r in blind])
         nums.add(f"ObTouchesPerRun{s}", touches, 0)
+    nums.add("JsOverFzRowsBoth", str(fz_rows))
+    nums.add("RunsBoth", str(len(rows) * len(speeds)))  # one run per row and speed
     gaps = {
         m: min(float(r["summary"]["closest arm gap"]) for v in g for r in g[v])
         for m, g in groups.items()
@@ -714,6 +723,9 @@ def main():
     if not args.no_render:
         render = [sys.executable, scripts / "render_scene.py", "--arms", "3"]
         subprocess.run([*render, "--out", OUT / "scene.png"], check=True)
+        # A test run of the joint schedule, rerun and cached (about 45 min the first time).
+        frames = [sys.executable, scripts / "render_frames.py", "--out", OUT / "frames.png"]
+        subprocess.run(frames, check=True)
     print(f"figures and tables in {OUT}")
     print("pick windows:", {k: round(v, 1) for k, v in windows.items()})
     print("mode use:", modes)

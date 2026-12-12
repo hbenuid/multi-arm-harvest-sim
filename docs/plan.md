@@ -577,6 +577,31 @@ intermediate version, and the planning-time paragraph moved from the method to t
 experiments. The intermediate PDF is 4 pages with references and the full paper went from 9 to
 7 pages. Colons and semicolons are used only where needed (the user, same night).
 
+### The final paper (decided 2026-12-12, the user)
+
+The full report is due within two days of 2026-12-12 (the course moved the date past Dec 10),
+same rules: CVPR camera-ready, at most 8 pages including references. The user asked the
+agent to finish `main.tex` (branch paper/full-draft): the introduction, related work,
+problem and method stay as revised on Dec 8, and the agent redrafts the abstract,
+experiments, results, discussion and conclusion to submit as is (no TODO notes left), with
+small fixes in the earlier sections only where they must agree with the results, each
+listed in the PR. Decisions:
+
+- **Weak claims softened and reported as they are.** Check each trip against take turns is
+  within the row-to-row noise (check each trip ahead on 4 of 5 rows at 1.5 cm/s, 2 of 5 at
+  3 cm/s), so pick windows "come within the noise" of checking every trip (was "reach the
+  throughput"), and their gain is planning time. The joint schedule against fixed zones is
+  ahead in 9 of 10 paired runs but the intervals reach zero, and the text says so.
+- **The spare page** goes to a strip of frames from a test run of the joint schedule
+  (`scripts/render_frames.py`: reruns test row 100 at 1.5 cm/s, checks the rerun picks
+  exactly as the sweep's record, caches it in results/frames/) and a fuller discussion:
+  real planning time against the 0.3 s charged (and that charging it would cost the joint
+  schedule more than fixed zones), the time to compute pick windows online (0.84 s per apple
+  on one core, `scripts/time_windows.py`, against one apple per 1.1 s at 3 cm/s),
+  perception, the five rows. Not added: apples per minute per meter of machine, the
+  saturation at 3 cm/s.
+- **No links** to code or video in the paper (the repo is private).
+
 ## Sim-only simplifications (state them in the paper)
 
 Kinematic arms; instant suction contact; exact apple positions (no leaves
@@ -599,8 +624,8 @@ playback, the scheduler and the clip), and so is M2 (M2a safety layer; M2b the
 take-turns planner and two-arm run; M2c the baselines). Each PR description explains in plain
 words what it does, how to run it and what to look at.
 
-**Deadline: the final paper is due Dec 10** (confirmed by the user 2026-12-01; there is no
-draft or peer-review step). **Format** (decided 2026-12-01): the CVPR template, final
+**Deadline: the final paper was due Dec 10** (confirmed by the user 2026-12-01; there is no
+draft or peer-review step; moved to about Dec 14, see "The final paper"). **Format** (decided 2026-12-01): the CVPR template, final
 version (author block, no line numbers), as the course's example papers use, in Times as the
 template sets it (under XeTeX/Tectonic `main.tex` loads the TeX Gyre clones, since the
 template's `times` package falls back to Latin Modern there; fixed 2026-12-08); **at most 8
