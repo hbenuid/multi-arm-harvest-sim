@@ -5,6 +5,8 @@ spots, that the default layout keeps its one shared bin, that neighbours' reache
 overlap, and an end-to-end run checked by the independent replays.
 """
 
+from typing import Any
+
 import mujoco
 import numpy as np
 import pytest
@@ -96,7 +98,8 @@ def test_the_experiment_runs_the_joint_schedule_with_bins_per_arm():
         assert j.layout() == LAYOUT
         assert 'bin-per-arm' in j.name
     plain = Job('joint schedule', 100, 0.03, spacing=SEPARATED_SPACING)
-    assert plain.name != Job(**{**plain.__dict__, 'bin_per_arm': True}).name
+    fields: dict[str, Any] = {**plain.__dict__, 'bin_per_arm': True}
+    assert plain.name != Job(**fields).name
 
 
 @pytest.fixture(scope='module')

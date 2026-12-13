@@ -38,7 +38,7 @@ def windows(typical_scene):
     return compute_windows(typical_scene, apples=APPLES)
 
 
-def feasible(scene, checker, arm, apple, x, direction, branch):
+def feasible(scene, checker, arm, apple, x, *, direction, branch):
     """
     Independent answer: can `arm` pick `apple` at vehicle position x in this mode?
     """
@@ -92,7 +92,9 @@ def test_every_point_inside_a_window_is_really_pickable(typical_scene, windows):
     checked = 0
     for w in windows.aware:
         for x in rng.uniform(w.start, w.end, size=3):
-            assert feasible(typical_scene, checker, 0, w.apple, x, w.direction, w.branch), w
+            assert feasible(
+                typical_scene, checker, 0, w.apple, x, direction=w.direction, branch=w.branch
+            ), w
             checked += 1
     assert checked > 100
 
@@ -108,7 +110,9 @@ def test_just_outside_each_window_the_mode_is_blocked(typical_scene, windows):
         ]
         for x in (w.start - step, w.end + step):
             if not covered(same_mode, x):
-                assert not feasible(typical_scene, checker, 0, w.apple, x, w.direction, w.branch)
+                assert not feasible(
+                    typical_scene, checker, 0, w.apple, x, direction=w.direction, branch=w.branch
+                )
 
 
 @pytest.mark.parametrize('which', ['blocked', 'open'])
@@ -139,7 +143,9 @@ def test_windows_agree_with_dense_two_millimetre_sampling(typical_scene, windows
                 if (w.direction, w.branch) == (direction, branch)
             ]
             for x in xs:
-                ok = feasible(typical_scene, checker, 0, apple, x, direction, branch)
+                ok = feasible(
+                    typical_scene, checker, 0, apple, x, direction=direction, branch=branch
+                )
                 if covered(ws, x, margin=tol):
                     assert ok, f'blocked at x={x:.3f} inside a window, mode {(direction, branch)}'
                     inside += 1

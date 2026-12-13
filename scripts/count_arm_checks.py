@@ -52,12 +52,12 @@ class CountingChecker(ArmGapChecker):
 
     calls = 0
 
-    def gap(self, arm_q):
+    def gap(self, *args, **kwargs):
         """
         Count one exact gap computation, then compute it.
         """
         self.calls += 1
-        return super().gap(arm_q)
+        return super().gap(*args, **kwargs)
 
 
 def main():

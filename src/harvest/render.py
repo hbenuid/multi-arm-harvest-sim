@@ -16,6 +16,7 @@ from harvest.sim import RunResult
 def render_run(
     result: RunResult,
     path: str | os.PathLike,
+    *,
     camera: str = 'front arm',
     fps: int = 30,
     speedup: float = 4.0,

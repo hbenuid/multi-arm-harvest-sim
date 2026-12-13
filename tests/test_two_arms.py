@@ -8,6 +8,8 @@ rules of the plan hold: one planner, one plan at a time; every pull inside its r
 and its window; an early exit only after the way back was planned.
 """
 
+from typing import Any, cast
+
 import numpy as np
 import pytest
 
@@ -177,15 +179,19 @@ def test_picked_apples_end_up_in_the_picking_arms_share_of_the_bin(setup, run):
 
 
 def option(apple, t_contact):
-    return TripPlan(0, apple, None, [], t_contact, t_contact + 2, t_contact + 3, None)
+    # The choice rule reads only the apple and the times; no window or release posture.
+    nothing = cast(Any, None)
+    return TripPlan(0, apple, nothing, [], t_contact, t_contact + 2, t_contact + 3, nothing)
 
 
 def test_choose_prefers_ready_apples_by_deadline_then_the_soonest_landing():
     vx = lambda t: t  # noqa: E731  (1 m/s from 0: positions equal times)
     # Two ready (landing by 5): the one whose deadline comes first wins, even if later.
     options = [(option(1, 4.0), 30.0), (option(2, 4.5), 20.0), (option(3, 9.0), 10.0)]
-    assert choose(options, ready_by=5.0, vehicle_x=vx).apple == 2
+    chosen = choose(options, ready_by=5.0, vehicle_x=vx)
+    assert chosen is not None and chosen.apple == 2
     # None ready: the soonest landing wins.
     options = [(option(1, 8.0), 30.0), (option(2, 7.0), 40.0)]
-    assert choose(options, ready_by=5.0, vehicle_x=vx).apple == 2
+    chosen = choose(options, ready_by=5.0, vehicle_x=vx)
+    assert chosen is not None and chosen.apple == 2
     assert choose([], ready_by=5.0, vehicle_x=vx) is None

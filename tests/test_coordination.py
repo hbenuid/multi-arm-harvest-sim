@@ -35,7 +35,7 @@ CLEARANCE = HarvesterLayout().clearance
 PAN = np.array([1.0, 0, 0, 0, 0, 0])  # turning the first joint swings the arm sideways
 
 
-def line(kind, qa, qb, t0, t1, n=2, apple=None, carrying=False):
+def line(kind, qa, qb, t0, t1, *, n=2, apple=None, carrying=False):
     """
     A segment moving linearly in joint space from qa to qb (n samples).
     """
@@ -44,12 +44,12 @@ def line(kind, qa, qb, t0, t1, n=2, apple=None, carrying=False):
     return Segment(kind, JointTrajectory(ts, qs), apple, carrying)
 
 
-def dense_gaps(checker, a, b, t0, t1, dt=0.0005):
+def dense_gaps(checker, a, b, t0, t1, *, dt=0.0005):
     ts = np.append(np.arange(t0, t1, dt), t1)
     return ts, np.array([checker.gap({a.arm: a.q(t), b.arm: b.q(t)}) for t in ts])
 
 
-def assert_guarantee(checker, a, b, t0, t1, found):
+def assert_guarantee(checker, a, b, t0, t1, *, found):
     """
     first_clash's promise, checked against a dense replay of its own.
     """
@@ -153,7 +153,7 @@ def test_a_fast_sweep_through_a_still_arm_is_caught_between_two_samples(gaps, fa
         assert not gaps.in_conflict({0: a.q(t), 1: b.q(t)})
     found = first_clash(gaps, a, b, 0.0)
     assert found is not None and 0.0 < found < 0.5
-    assert_guarantee(gaps, a, b, 0.0, 1.0, found)
+    assert_guarantee(gaps, a, b, 0.0, 1.0, found=found)
 
 
 def vertical_sweep(scene, facing_cups, gap, half=0.15, n=61):
@@ -170,7 +170,9 @@ def vertical_sweep(scene, facing_cups, gap, half=0.15, n=61):
         solutions = scene.kinematics.ik(scene.to_mount(0, 0.0, pose), q_ref=q_prev)
         q_prev = next(s.q for s in solutions if s.branch == branch)
         qs.append(q_prev)
-    a = Timeline(0, qs[0], 0.0, [Segment('sweep', JointTrajectory(np.linspace(0, 1, n), qs))])
+    a = Timeline(
+        0, qs[0], 0.0, [Segment('sweep', JointTrajectory(np.linspace(0, 1, n), np.array(qs)))]
+    )
     return a, Timeline(1, q[1], 0.0)
 
 
@@ -184,7 +186,7 @@ def test_near_misses_pass_and_grazes_by_a_few_millimetres_are_caught(
     assert dense.max() > CLEARANCE + 0.03  # the sweep starts and ends well clear
     found = first_clash(gaps, a, b, 0.0)
     assert (found is not None) is clash
-    assert_guarantee(gaps, a, b, 0.0, 1.0, found)
+    assert_guarantee(gaps, a, b, 0.0, 1.0, found=found)
 
 
 def random_motion(scene, arm, rng, t0):
@@ -217,7 +219,7 @@ def test_random_motions_agree_with_a_dense_replay(bare_scene, strict):
         a = random_motion(bare_scene, 0, rng, 0.0)
         b = random_motion(bare_scene, 1, rng, rng.uniform(-0.5, 0.5))
         found = first_clash(checker, a, b, 0.0)
-        assert_guarantee(checker, a, b, 0.0, max(a.end, b.end), found)
+        assert_guarantee(checker, a, b, 0.0, max(a.end, b.end), found=found)
         outcomes.append('clear' if found is None else 'start' if found == 0.0 else 'clash')
     # Both answers exercised, including clashes that only come about through motion.
     assert {'clear', 'clash'} <= set(outcomes)
@@ -230,7 +232,7 @@ def test_an_arm_that_has_finished_still_holds_its_place(gaps, meeting):
     a = Timeline(0, away0, 0.0, [hold('wait', away0, 0.0, 1.0), line('in', away0, at0, 1.0, 2.0)])
     found = first_clash(gaps, a, b, 0.0)
     assert found is not None and 1.0 < found <= 2.0
-    assert_guarantee(gaps, a, b, 0.0, 2.0, found)
+    assert_guarantee(gaps, a, b, 0.0, 2.0, found=found)
     # And the other way round: arm 0 has stopped there, and arm 1 comes in later.
     a = Timeline(0, at0, 0.0)
     b = Timeline(1, away1, 0.0, [hold('wait', away1, 0.0, 3.0), line('in', away1, at1, 3.0, 4.0)])
@@ -263,9 +265,9 @@ def test_steps_are_long_when_the_arms_are_far_apart_and_short_when_close(bare_sc
     class Counting(ArmGapChecker):
         calls = 0
 
-        def gap(self, arm_q):
+        def gap(self, *args, **kwargs):
             Counting.calls += 1
-            return super().gap(arm_q)
+            return super().gap(*args, **kwargs)
 
     checker = Counting(bare_scene, strict=True)
     # Far: arm 0 swings over its own side of the deck while arm 1 is parked.

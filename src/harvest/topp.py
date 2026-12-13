@@ -16,8 +16,8 @@ Stage i keeps the acceleration limit at both ends of its interval (toppra's defa
     -A <= q'[i] u + q''[i] x <= A
     -A <= (q'[i+1] + 2 d q''[i+1]) u + q''[i+1] x <= A          (x[i+1] = x + 2 d u)
 
-Each such row c u + e x in [-A, A] bounds u between two lines in x: u >= aL + b x and
-u <= aU + b x, with b = -e/c, aL = -A/|c|, aU = A/|c| (if c = 0, it caps x instead).
+Each such row c u + e x in [-A, A] bounds u between two lines in x: u >= a_lower + b x and
+u <= a_upper + b x, with b = -e/c, a_lower = -A/|c|, a_upper = A/|c| (if c = 0, it caps x instead).
 
 1. Backward pass (controllable sets): the fastest x at each grid point from which the
    path can still be followed to rest at the end, braking as hard as allowed.
@@ -31,7 +31,7 @@ import numpy as np
 
 def stage_rows(qd: np.ndarray, qdd: np.ndarray, d: np.ndarray, amax: np.ndarray):
     """
-    For every stage, its rows as lines in x: (aL, aU, b) of shape (n-1, 12), and the
+    For every stage, its rows as lines in x: (a_lower, a_upper, b) of shape (n-1, 12), and the
     cap on x from rows whose u coefficient is zero.
     """
     c = np.concatenate([qd[:-1], qd[1:] + 2.0 * d[:, None] * qdd[1:]], axis=1)
@@ -40,28 +40,28 @@ def stage_rows(qd: np.ndarray, qdd: np.ndarray, d: np.ndarray, amax: np.ndarray)
     flat = np.abs(c) < 1e-9
     c = np.where(flat, 1.0, c)
     b = np.where(flat, 0.0, -e / c)
-    aL = np.where(flat, -1e300, -a / np.abs(c))
-    aU = np.where(flat, 1e300, a / np.abs(c))
+    a_lower = np.where(flat, -1e300, -a / np.abs(c))
+    a_upper = np.where(flat, 1e300, a / np.abs(c))
     with np.errstate(divide='ignore'):
         cap = np.where(flat, a / np.abs(e), np.inf).min(axis=1)
-    return aL, aU, b, cap
+    return a_lower, a_upper, b, cap
 
 
-def largest_x(aL, aU, b, cap, xv, d) -> np.ndarray:
+def largest_x(a_lower, a_upper, b, cap, xv, *, d) -> np.ndarray:
     """
     The largest x at each stage that the velocity limit allows, with some u left
     (every lower line below every upper line) and x[i+1] = x + 2 d u >= 0 possible.
     """
     db = b[:, :, None] - b[:, None, :]  # b_j - b_k
-    room = aU[:, None, :] - aL[:, :, None]  # aU_k - aL_j, always > 0
+    room = a_upper[:, None, :] - a_lower[:, :, None]  # a_upper_k - a_lower_j, always > 0
     with np.errstate(divide='ignore', invalid='ignore', over='ignore'):
         pairs = np.where(db > 0, room / db, np.inf).min(axis=(1, 2))
         k = 1.0 + 2.0 * d[:, None] * b
-        floor = np.where(k < 0, -2.0 * d[:, None] * aU / k, np.inf).min(axis=1)
+        floor = np.where(k < 0, -2.0 * d[:, None] * a_upper / k, np.inf).min(axis=1)
     return np.minimum.reduce([xv[:-1], pairs, floor, cap])
 
 
-def passes(aL, aU, b, xmax, d) -> tuple[list[float], list[float]]:
+def passes(a_lower, a_upper, b, xmax, d) -> tuple[list[float], list[float]]:
     """
     The backward and forward passes (plain Python on lists: each step is a dozen
     float operations, so numpy would only add overhead). x at every grid point, u on
@@ -71,13 +71,12 @@ def passes(aL, aU, b, xmax, d) -> tuple[list[float], list[float]]:
     hi = [0.0] * n  # the end: at rest
     for i in range(n - 2, -1, -1):
         h, nxt, two_d = xmax[i], hi[i + 1], 2.0 * d[i]
-        for low, slope in zip(aL[i], b[i], strict=True):
-            # Braking as hard as allowed from x must not overshoot: x + 2d(aL + b x) <= nxt
+        for low, slope in zip(a_lower[i], b[i], strict=True):
+            # Braking as hard as allowed from x must not overshoot: x + 2d(a_lower + b x) <= nxt
             k = 1.0 + two_d * slope
             if k > 0.0:
                 v = (nxt - two_d * low) / k
-                if v < h:
-                    h = v
+                h = min(h, v)
         hi[i] = h if h > 0.0 else 0.0
     x, u = [0.0] * n, [0.0] * (n - 1)  # the start: at rest
     for i in range(n - 1):
@@ -85,10 +84,9 @@ def passes(aL, aU, b, xmax, d) -> tuple[list[float], list[float]]:
         x[i] = xi
         two_d = 2.0 * d[i]
         best = (hi[i + 1] - xi) / two_d
-        for high, slope in zip(aU[i], b[i], strict=True):
+        for high, slope in zip(a_upper[i], b[i], strict=True):
             v = high + slope * xi
-            if v < best:
-                best = v
+            best = min(best, v)
         u[i] = best
         nx = xi + two_d * best
         x[i + 1] = nx if nx > 0.0 else 0.0
@@ -104,9 +102,9 @@ def time_spline(spline, grid: np.ndarray, vmax: np.ndarray, amax: np.ndarray):
     d = np.diff(grid)
     with np.errstate(divide='ignore'):
         xv = np.min((vmax[None, :] / np.abs(qd)) ** 2, axis=1)
-    aL, aU, b, cap = stage_rows(qd, qdd, d, amax)
-    xmax = np.append(largest_x(aL, aU, b, cap, xv, d), 0.0)
-    x, u = passes(aL.tolist(), aU.tolist(), b.tolist(), xmax.tolist(), d.tolist())
+    a_lower, a_upper, b, cap = stage_rows(qd, qdd, d, amax)
+    xmax = np.append(largest_x(a_lower, a_upper, b, cap, xv, d=d), 0.0)
+    x, u = passes(a_lower.tolist(), a_upper.tolist(), b.tolist(), xmax.tolist(), d.tolist())
     return np.array(x), np.array(u)
 
 

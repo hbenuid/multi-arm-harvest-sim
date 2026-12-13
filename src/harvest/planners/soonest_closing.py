@@ -59,6 +59,7 @@ def rank_candidates(
     done: set[int],
     x_now: float,
     travel: Travel,
+    *,
     lookahead: float,
     max_apples: int = 3,
     preferred_branches: frozenset[int] = frozenset(),

@@ -44,7 +44,7 @@ def test_it_schedules_by_the_windows_without_branches(tiny, monkeypatch):
     The scheduler is handed the windows that ignore the branches (check each trip), or
     the pick windows (take turns): what the two methods differ in.
     """
-    import harvest.sim as sim
+    from harvest import sim
 
     scene, windows = tiny
     assert windows.aware != windows.blind  # the branches close some windows on this row
@@ -85,7 +85,7 @@ def test_a_mode_that_failed_lately_is_left_out_of_the_ranking(runs):
     windows, _ = runs
     travel = Travel(reach=0.03, approach=0.02, hold=0.06, slack=0.03, reconfigure=0.06)
     x = min(w.start for w in windows.blind) + 0.2
-    every = rank_candidates(windows, 0, set(), x, travel, 10.0, max_apples=100)
+    every = rank_candidates(windows, 0, set(), x, travel, lookahead=10.0, max_apples=100)
     assert every
     first = every[0].window
     skipped = rank_candidates(
@@ -94,7 +94,7 @@ def test_a_mode_that_failed_lately_is_left_out_of_the_ranking(runs):
         set(),
         x,
         travel,
-        10.0,
+        lookahead=10.0,
         max_apples=100,
         skip=lambda w: (
             (w.apple, w.direction, w.branch) == (first.apple, first.direction, first.branch)

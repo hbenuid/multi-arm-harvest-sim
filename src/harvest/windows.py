@@ -36,6 +36,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass, field
+from typing import cast
 
 import numpy as np
 
@@ -195,6 +196,7 @@ class _ModeTest:
 
     def __init__(self, scene: Scene, checker: CollisionChecker, arm: int, apple: int, settings):
         self.scene, self.checker, self.arm, self.settings = scene, checker, arm, settings
+        assert scene.row is not None
         center, radius = scene.row.apples[apple], scene.row.apple_radii[apple]
         self.mount = scene.layout.arm_mount(arm)
         self.contact = []  # world poses, one per approach direction
@@ -260,11 +262,12 @@ def apple_windows(
     Obstacle-aware and obstacle-blind windows of one apple for one arm.
     """
     test = _ModeTest(scene, checker, arm, apple, settings)
+    assert scene.row is not None
     middle = scene.row.apples[apple][0] - test.mount[0]
     step = settings.step
     first = int(np.ceil((middle - settings.scan_half_width) / step))
     last = int(np.floor((middle + settings.scan_half_width) / step))
-    xs = np.arange(first, last + 1) * step  # on a fixed grid, so results never drift
+    xs: np.ndarray = np.arange(first, last + 1) * step  # on a fixed grid, so results never drift
 
     feasible = {True: {}, False: {}}  # obstacles -> (direction, branch) -> bool per sample
     for k, x in enumerate(xs):
@@ -290,8 +293,11 @@ def apple_windows(
                 def inside(x, d=direction, b=branch, o=obstacles):
                     return test.ok(x, d, b, o)
 
-                start = _refine(inside, xs[k_open + 1], xs[k_open], settings.tolerance)
-                end = _refine(inside, xs[k_close], xs[k_close + 1], settings.tolerance)
+                # (samples of xs are floats; cast only tells the type checker so)
+                lo_in, lo_out = cast(float, xs[k_open + 1]), cast(float, xs[k_open])
+                hi_in, hi_out = cast(float, xs[k_close]), cast(float, xs[k_close + 1])
+                start = _refine(inside, lo_in, lo_out, settings.tolerance)
+                end = _refine(inside, hi_in, hi_out, settings.tolerance)
                 result[obstacles].append(Window(apple, arm, direction, branch, start, end))
     return result[True], result[False]
 

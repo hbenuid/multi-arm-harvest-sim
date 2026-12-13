@@ -120,6 +120,7 @@ def test_half_steps_put_the_stops_half_a_covered_stretch_apart(run):
         result.scene, windows, RunSettings(seed=4, vehicle='stop and go', stop_step=0.5)
     )
     lo, hi = reach(result.scene.layout).covered_interval()
+    assert isinstance(half.vehicle, StopAndGo)
     xs = [x for _, x in half.vehicle.stops]
     np.testing.assert_allclose(np.diff(xs), (hi - lo) / 2)
     assert xs[0] == pytest.approx(result.vehicle.stops[0][1])  # the same first stop

@@ -17,6 +17,7 @@ import argparse
 import hashlib
 import pickle
 import time
+from typing import Any
 
 import mujoco
 import mujoco.viewer
@@ -33,7 +34,7 @@ from harvest.windows import compute_windows
 BEFORE_TUNING = dict(
     max_apples=3, max_trip_plans=10, spread_radius=0.3, spread_penalty=5.0, spread_height=None
 )
-VARIANTS = {
+VARIANTS: dict[str, dict[str, Any]] = {
     'today': {},
     'before tuning': BEFORE_TUNING,
     'bigger nudge': dict(spread_height=None),  # 45 cm, 15 s, at any height

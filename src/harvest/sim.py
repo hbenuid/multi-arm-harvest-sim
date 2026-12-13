@@ -291,12 +291,13 @@ class RunResult:
         after an obstacle-blind arm touched a branch) on the ground.
         """
         row = self.scene.row
+        assert row is not None
         out = row.apples.copy()
         layout = self.scene.layout
         for k, p in enumerate(self.picks):
             if p.outcome not in ('picked', 'dropped') or t < p.t_detach:
                 continue
-            if p.outcome == 'dropped' and t >= p.t_hit:
+            if p.outcome == 'dropped' and p.t_hit is not None and t >= p.t_hit:
                 cup = self.cup_pose(p.t_hit, p.arm)
                 spot = cup[:3, 3] + row.apple_radii[p.apple] * cup[:3, 2]
                 out[p.apple] = [spot[0], spot[1], row.apple_radii[p.apple]]
@@ -351,6 +352,7 @@ class RunResult:
         """
         picked = [p for p in self.picks if p.outcome == 'picked']
         tried = {p.apple for p in self.picks}
+        assert self.scene.row is not None
         out = {
             'speed': self.settings.speed,
             # The same for every method, continuous or stop-and-go: metres of fruit wall
@@ -406,6 +408,7 @@ class _Harvest:
         # Apples any arm can reach, whatever the method allows (the fair denominator).
         self.reachable = {w.apple for w in windows.aware if w.arm in self.arms}
         if settings.method == 'fixed zones':
+            assert scene.row is not None
             windows = clip_to_zones(windows, scene.row, scene.layout)
         self.blind = settings.method == 'obstacle blind'
         # Check each trip: chooses apples by the windows that ignore the branches, like
@@ -579,6 +582,7 @@ class _Harvest:
         last chance is close (RunSettings.spread_rule).
         """
         settings = self.settings
+        assert self.scene.row is not None
         apples = self.scene.row.apples
         busy = [
             (p.arm, apples[p.apple])
@@ -676,6 +680,7 @@ class _Harvest:
         if not 0 < settings.stop_step <= 1:
             raise ValueError('stops may overlap, but never leave a gap')
         step = (hi - lo) * settings.stop_step
+        assert self.scene.row is not None
         xs = [self.scene.row.apples[a][0] for a in self.reachable]
         x_first, x_last = min(xs) - hi, max(xs) - lo
         n_stops = int(np.ceil((x_last - x_first) / step - 1e-9)) + 1
@@ -833,9 +838,9 @@ class _Harvest:
             out,
             x_ready,
             self.travel,
-            settings.lookahead,
-            settings.max_apples,
-            frozenset(kit.releases),
+            lookahead=settings.lookahead,
+            max_apples=settings.max_apples,
+            preferred_branches=frozenset(kit.releases),
             x_seen=self.vx(decided),
             last_chance=last_chance,
             skip=failed_lately if self.check_each else None,
@@ -857,14 +862,14 @@ class _Harvest:
                     self.res,
                     c,
                     t_ready,
-                    self.timing,
-                    settings.trip,
-                    self.plan_rng(),
-                    settings.delay_step,
-                    settings.max_replans,
-                    decision,
-                    self.strip,
-                    self.detours,
+                    timing=self.timing,
+                    trip=settings.trip,
+                    rng=self.plan_rng(),
+                    delay_step=settings.delay_step,
+                    max_replans=settings.max_replans,
+                    decision=decision,
+                    strip=self.strip,
+                    detours=self.detours,
                 )
                 if plan is not None:
                     break
@@ -1042,7 +1047,7 @@ class _Harvest:
 
         options: dict[int, list[Option]] = {}
         base, failed = {}, {}
-        for a in joining:
+        for a, trip in joining.items():
             self.res.timelines.clear()
             self.res.timelines.update(rest)
             self.res.timelines[a] = withdrawn[a]
@@ -1053,7 +1058,7 @@ class _Harvest:
                 Option(a, base[a].extended(p.segments), p.apple, p.t_contact, plan=p)
                 for p, _ in plans
             ]
-            p = joining[a]
+            p = trip
             if p is not None:  # the trip it has, as it was
                 opts.append(Option(a, before[a], p.apple, p.t_contact, keep=True))
                 # Nothing new: standing where its trip was cut off, if that is clear.
@@ -1088,6 +1093,7 @@ class _Harvest:
             p = joining[a]
             self.res.timelines[a] = opt.timeline
             if opt.keep:
+                assert p is not None  # only an arm with a trip can keep it
                 self.claims[p.apple].append(p)
             elif p is not None:
                 p.outcome = 'cancelled'
@@ -1206,12 +1212,12 @@ class _Harvest:
                     record.apple,
                     plan.window,
                     pull.traj(early),
-                    early,
-                    True,
-                    q_release,
-                    self.timing,
-                    settings.trip,
-                    self.plan_rng(),
+                    t_leave=early,
+                    carrying=True,
+                    q_release=q_release,
+                    timing=self.timing,
+                    trip=settings.trip,
+                    rng=self.plan_rng(),
                 )
                 if back is None:
                     continue

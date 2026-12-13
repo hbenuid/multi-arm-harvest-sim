@@ -5,6 +5,7 @@ run, the pick-window cache, run records, and that a job gives the same record ev
 """
 
 import json
+from typing import Any
 
 import pytest
 
@@ -13,7 +14,7 @@ from harvest.experiments import Job, code_fingerprint, pending, record_path, run
 from harvest.metrics import middle_rates
 
 # A tiny row so a run takes well under a minute.
-TINY = dict(n_arms=2, row_length=0.3)
+TINY: dict[str, Any] = dict(n_arms=2, row_length=0.3)
 
 
 def test_a_job_needs_a_speed_exactly_when_driving_continuously():
@@ -150,6 +151,7 @@ def test_a_record_holds_every_apple_and_agrees_with_the_run(tiny):
         assert p['wait'] >= 0.0
     assert summary['closest arm gap'] >= job.layout().clearance - 0.002
     whole = middle_rates(record, -1.0, job.row_length + 1.0)
+    assert whole is not None
     assert whole.picked == summary['picked'] and whole.reachable == summary['reachable']
 
 

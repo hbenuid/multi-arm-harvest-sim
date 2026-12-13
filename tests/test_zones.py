@@ -64,7 +64,9 @@ def test_the_reach_matches_the_pick_test_itself(height):
     # this height it has a mode; 3 cm outside it has none.
     r = reach(LAYOUT)
     k = list(r.heights).index(height)
-    row = Row(RowConfig(), -1, (), np.array([[0.0, APPLE_DEPTH, height]]), np.array([0.04]), [0])
+    row = Row(
+        RowConfig(), -1, (), np.array([[0.0, APPLE_DEPTH, height]]), np.array([0.04]), np.array([0])
+    )
     scene = build_scene(row)
     settings = compute_windows(scene, apples=[]).settings
     for arm in (0, 1):

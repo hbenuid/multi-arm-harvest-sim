@@ -15,6 +15,7 @@ import collections
 import json
 import math
 import os
+from typing import Any
 
 os.environ.setdefault('MUJOCO_GL', 'egl')
 
@@ -110,7 +111,7 @@ def main_tables(records, out):
 
     print('Apples per minute (mean over rows ±95%), middle of the row')
     print('  ' + ' ' * 16 + ''.join(f'{v * 100:>16g} cm/s' for v in speeds))
-    table = {}
+    table: dict[tuple, dict[str, Any]] = {}
     for m in methods:
         cells = []
         for v in speeds:

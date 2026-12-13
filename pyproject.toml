@@ -72,6 +72,17 @@ ignore = [
 "tests/**" = ["D103", "PLC0415"]
 
 [tool.ty.analysis]
-# MuJoCo's functions and classes live in compiled modules without type stubs, so ty cannot
-# see them; treat the module as untyped instead of reporting every use.
-replace-imports-with-any = ["mujoco", "mujoco.**"]
+# MuJoCo's and ur-analytic-ik's functions live in compiled modules without type stubs;
+# imageio types its v2 writers, and toppra (the tests' reference) its trajectories, as base
+# classes without append_data or duration. ty cannot see these, so treat the modules as
+# untyped instead of reporting every use.
+replace-imports-with-any = [
+    "mujoco",
+    "mujoco.**",
+    "ur_analytic_ik",
+    "ur_analytic_ik.**",
+    "imageio",
+    "imageio.**",
+    "toppra",
+    "toppra.**",
+]

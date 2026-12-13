@@ -25,6 +25,7 @@ import traceback
 from dataclasses import asdict, dataclass
 from multiprocessing import get_context
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -132,6 +133,7 @@ class Job:
         The run settings for this method, speed and seed.
         """
         speed = RunSettings.speed if self.speed is None else self.speed
+        assert self.run_seed is not None  # set in __post_init__
         return RunSettings(
             speed=speed,
             seed=self.run_seed,
@@ -211,6 +213,7 @@ def run_record(job: Job, result: RunResult, seconds: float, windows_seconds: flo
     motion, the run's own summary (with the closest arm-to-arm gap) and its cost.
     """
     scene = result.scene
+    assert scene.row is not None
     n = scene.row.n_apples
     picked_by = [None] * n
     for p in result.picks:
@@ -377,6 +380,7 @@ def _windows_worker(args):
 def run_jobs(
     jobs,
     out_dir: Path,
+    *,
     workers: int = 22,
     rerun_stale: bool = False,
     cache_dir: Path = WINDOWS_DIR,
@@ -517,7 +521,7 @@ def side() -> list[Job]:
     One change at a time from the main setting, for the methods with a role in it.
     Cut from the paper's sweep 2026-12-01 (8 pages leave no room); kept to run if needed.
     """
-    changes = (
+    changes: tuple[dict[str, Any], ...] = (
         dict(n_arms=2),
         dict(branches='sparse'),
         dict(branches='dense'),

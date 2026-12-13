@@ -95,7 +95,7 @@ def test_analytic_ik_inverts_forward_kinematics(q):
 def test_toppra_timing_respects_joint_limits():
     import toppra as ta
     import toppra.algorithm as algo
-    import toppra.constraint as constraint
+    from toppra import constraint
 
     ta.setup_logging('WARNING')
     waypoints = np.array([[0, 0, 0, 0, 0, 0], [1, 0.5, -0.5, 0.2, 0, 1], [1.5, 1, 0, 0, 0.5, 0]])

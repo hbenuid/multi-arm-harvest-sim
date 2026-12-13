@@ -63,7 +63,7 @@ def first_candidate(harvest, t_ready):
         set(),
         harvest.vx(t_ready),
         harvest.travel,
-        SETTINGS.lookahead,
+        lookahead=SETTINGS.lookahead,
         x_seen=harvest.vx(t_ready),
     )
     assert out, 'test setup: arm 0 has an apple to pick'
@@ -78,12 +78,12 @@ def plan(harvest, reservations, t_ready, candidate, detours=None):
         reservations,
         candidate,
         t_ready,
-        harvest.timing,
-        SETTINGS.trip,
-        np.random.default_rng(0),
-        SETTINGS.delay_step,
-        SETTINGS.max_replans,
-        decision,
+        timing=harvest.timing,
+        trip=SETTINGS.trip,
+        rng=np.random.default_rng(0),
+        delay_step=SETTINGS.delay_step,
+        max_replans=SETTINGS.max_replans,
+        decision=decision,
         detours=detours,
     )
     return trip, decision
@@ -265,6 +265,7 @@ def test_a_trip_ends_parked_out_of_the_rows_reach(harvest):
         assert wall_side_extent(checker, 0, q) <= kit.idle_limit  # safe at any vehicle position
         assert not checker.in_collision(0.0, {0: q})
     again = park_move(kit, kit.q_default, 9.0, SETTINGS.trip)  # planned once, reused
+    assert again is not None
     np.testing.assert_allclose(again.traj.q, move.traj.q)
 
 
@@ -355,6 +356,7 @@ def _spread_setup(harvest, settings, apples):
     t = 5.0
     x_now = h.vx(t)
     fake = np.array([[x_now + x, 0.0, z] for x, z in apples])
+    assert h.scene.row is not None
     h.scene = dataclasses.replace(h.scene, row=dataclasses.replace(h.scene.row, apples=fake))
     h.claims = {0: [PickRecord(1, 0, 0, 0, 10.0, 20.0, 1.0, 'picked', 22.0)]}
     later = x_now + 1.0  # last chance 33 s away: not urgent

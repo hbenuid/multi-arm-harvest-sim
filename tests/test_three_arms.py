@@ -127,7 +127,7 @@ def test_with_three_arms_no_strip_ever_has_two_cups(run):
     ts = np.arange(0.0, result.end_time, 0.01)
     inside = {a: lock.inside(a, np.array([result.arm_q(t, a) for t in ts])) for a in ARMS}
     for k in range(len(lock.strips)):
-        count = sum(inside[a][:, k].astype(int) for a in ARMS)
+        count = np.sum([inside[a][:, k].astype(int) for a in ARMS], axis=0)
         assert count.max() <= 1, f'strip {k} held by two cups at once'
 
 

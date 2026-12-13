@@ -85,6 +85,7 @@ def rrt_connect(
     valid: Valid,
     lower,
     upper,
+    *,
     rng: np.random.Generator,
     max_iterations: int = 3000,
     step: float = 0.4,

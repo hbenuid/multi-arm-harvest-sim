@@ -89,12 +89,12 @@ def test_every_stage_keeps_some_acceleration_at_its_fastest_allowed_speed():
         qd, qdd = spline(grid, 1), spline(grid, 2)
         d = np.diff(grid)
         amax = ACCELERATION_SAFETY * LIMITS.amax
-        aL, aU, b, cap = topp.stage_rows(qd, qdd, d, amax)
+        a_lower, a_upper, b, cap = topp.stage_rows(qd, qdd, d, amax)
         with np.errstate(divide='ignore'):  # joints that do not move: no speed limit
             xv = np.min((LIMITS.vmax[None, :] / np.abs(qd)) ** 2, axis=1)
-        xmax = topp.largest_x(aL, aU, b, cap, xv, d)
-        lower = (aL + b * xmax[:, None]).max(axis=1)
-        upper = (aU + b * xmax[:, None]).min(axis=1)
+        xmax = topp.largest_x(a_lower, a_upper, b, cap, xv, d=d)
+        lower = (a_lower + b * xmax[:, None]).max(axis=1)
+        upper = (a_upper + b * xmax[:, None]).min(axis=1)
         assert np.all(lower <= upper + 1e-6 * np.maximum(1.0, np.abs(upper)))
         # and the joint accelerations that u allows there are within the limit
         x, u = topp.time_spline(spline, grid, LIMITS.vmax, amax)

@@ -178,7 +178,7 @@ def _travel(timeline: Timeline, levers: np.ndarray) -> tuple[np.ndarray, np.ndar
     return ts, np.concatenate([[0.0], np.cumsum(steps)])
 
 
-def _scan(checker: ArmGapChecker, a: Timeline, b: Timeline, t0: float, t1: float, visit) -> None:
+def _scan(checker: ArmGapChecker, a: Timeline, b: Timeline, t0: float, t1: float, *, visit) -> None:
     """
     Step through [t0, t1] by conservative advancement.
 
@@ -210,7 +210,10 @@ def _scan(checker: ArmGapChecker, a: Timeline, b: Timeline, t0: float, t1: float
         return min(limit, float(times[k - 1] + s * (times[k] - times[k - 1])))
 
     def radius(apple):
-        return None if apple is None else float(radii[apple])
+        if apple is None:
+            return None
+        assert radii is not None  # an apple is carried only in a scene with a row
+        return float(radii[apple])
 
     breaks = [t0, *sorted(set(switches)), t1]
     try:
@@ -236,6 +239,7 @@ def first_clash(
     a: Timeline,
     b: Timeline,
     t0: float,
+    *,
     t1: float | None = None,
     max_dip: float = MAX_DIP,
 ) -> float | None:
@@ -256,7 +260,7 @@ def first_clash(
             return None
         return gap - checker.clearance + max_dip
 
-    _scan(checker, a, b, t0, end, visit)
+    _scan(checker, a, b, t0, end, visit=visit)
     return float(found[0]) if found else None
 
 
@@ -265,6 +269,7 @@ def closest_approach(
     a: Timeline,
     b: Timeline,
     t0: float,
+    *,
     t1: float | None = None,
     tolerance: float = 0.001,
 ) -> tuple[float, float]:
@@ -281,7 +286,7 @@ def closest_approach(
             best[:] = [gap, t]
         return gap - best[0] + tolerance
 
-    _scan(checker, a, b, t0, end, visit)
+    _scan(checker, a, b, t0, end, visit=visit)
     return float(best[0]), float(best[1])
 
 
@@ -423,7 +428,7 @@ class Reservations:
         return True
 
 
-def hold(kind: str, q, t0: float, t1: float, apple: int | None = None, carrying: bool = False):
+def hold(kind: str, q, t0: float, t1: float, *, apple: int | None = None, carrying: bool = False):
     """
     A segment holding still from t0 to t1.
     """

@@ -104,15 +104,15 @@ def test_stretch_slows_down_but_never_speeds_up():
 
 
 def test_quintic_meets_its_boundary_conditions():
-    p0, v0, p1, v1, T = [0, 1, 2], [0.1, 0, 0], [0.3, 0.8, 2.2], [0, 0, 0.2], 0.7
-    f = quintic(p0, v0, p1, v1, T)
+    p0, v0, p1, v1, t_end = [0, 1, 2], [0.1, 0, 0], [0.3, 0.8, 2.2], [0, 0, 0.2], 0.7
+    f = quintic(p0, v0, p1, v1, t_end)
     h = 1e-5
     np.testing.assert_allclose(f(0), p0, atol=1e-12)
-    np.testing.assert_allclose(f(T), p1, atol=1e-12)
+    np.testing.assert_allclose(f(t_end), p1, atol=1e-12)
     np.testing.assert_allclose((f(h) - f(0)) / h, v0, atol=1e-4)
-    np.testing.assert_allclose((f(T) - f(T - h)) / h, v1, atol=1e-4)
+    np.testing.assert_allclose((f(t_end) - f(t_end - h)) / h, v1, atol=1e-4)
     acc0 = (f(2 * h) - 2 * f(h) + f(0)) / h**2
-    acc1 = (f(T) - 2 * f(T - h) + f(T - 2 * h)) / h**2
+    acc1 = (f(t_end) - 2 * f(t_end - h) + f(t_end - 2 * h)) / h**2
     np.testing.assert_allclose(acc0, 0, atol=1e-3)
     np.testing.assert_allclose(acc1, 0, atol=1e-3)
 
@@ -151,7 +151,17 @@ def test_tracking_keeps_the_cup_exactly_on_its_world_path_while_the_vehicle_move
 
     start = bare.kinematics.ik(bare.to_mount(0, vehicle_x(0), contact))
     branch = start[0].branch
-    traj = track_cup(bare, 0, branch, lambda t: contact, 0.0, 2.0, vehicle_x, start[0].q, LIMITS)
+    traj = track_cup(
+        bare,
+        0,
+        branch,
+        lambda t: contact,
+        0.0,
+        t1=2.0,
+        vehicle_x=vehicle_x,
+        q_start=start[0].q,
+        limits=LIMITS,
+    )
     assert traj is not None
     for t, q in zip(traj.t, traj.q, strict=True):
         cup = bare.mount_pose(0, vehicle_x(t)) @ bare.kinematics.fk(q)
@@ -168,7 +178,15 @@ def test_tracking_gives_up_when_the_branch_runs_out_of_reach(bare):
         return 3.0 * t
 
     traj = track_cup(
-        bare, 0, start[0].branch, lambda t: contact, 0, 1, vehicle_x, start[0].q, LIMITS
+        bare,
+        0,
+        start[0].branch,
+        lambda t: contact,
+        0,
+        t1=1,
+        vehicle_x=vehicle_x,
+        q_start=start[0].q,
+        limits=LIMITS,
     )
     assert traj is None
 
@@ -288,10 +306,10 @@ def test_a_slowed_approach_still_starts_inside_the_window(monkeypatch):
     usual = settings.approach_time + settings.sync_time
     real = trips.track_cup
 
-    def too_fast_at_usual_speed(scene, arm, branch, cup_pose, t0, t1, *args, **kwargs):
+    def too_fast_at_usual_speed(scene, arm, branch, cup_pose, t0, *, t1, **kwargs):
         if abs((t1 - t0) - usual) < 1e-9:
             return None
-        return real(scene, arm, branch, cup_pose, t0, t1, *args, **kwargs)
+        return real(scene, arm, branch, cup_pose, t0, t1=t1, **kwargs)
 
     monkeypatch.setattr(trips, 'track_cup', too_fast_at_usual_speed)
     t_contact_min = (window.start + speed * settings.approach_time + 0.005 - x0) / speed
@@ -302,15 +320,15 @@ def test_a_slowed_approach_still_starts_inside_the_window(monkeypatch):
         CollisionChecker(scene, arms=[arm]),
         apple,
         window.direction,
-        window.branch,
-        q_start,
-        0.0,
-        t_contact_min,
-        vx,
-        speed,
-        windows.settings.standoff,
-        settings,
-        np.random.default_rng(0),
+        branch=window.branch,
+        q_start=q_start,
+        t_ready=0.0,
+        t_contact_min=t_contact_min,
+        vehicle_x=vx,
+        speed=speed,
+        standoff=windows.settings.standoff,
+        settings=settings,
+        rng=np.random.default_rng(0),
     )
     assert out is not None
     slower = 0.5 * settings.approach_time  # the first slow-down is 1.5x
@@ -347,15 +365,15 @@ def test_a_departure_a_fraction_of_a_microsecond_after_ready_still_joins_up():
             CollisionChecker(scene, arms=[arm]),
             apple,
             window.direction,
-            window.branch,
-            q_start,
-            t_ready,
-            t_contact_min,
-            vx,
-            speed,
-            windows.settings.standoff,
-            settings,
-            np.random.default_rng(0),
+            branch=window.branch,
+            q_start=q_start,
+            t_ready=t_ready,
+            t_contact_min=t_contact_min,
+            vehicle_x=vx,
+            speed=speed,
+            standoff=windows.settings.standoff,
+            settings=settings,
+            rng=np.random.default_rng(0),
         )
 
     first = outbound(0.0)

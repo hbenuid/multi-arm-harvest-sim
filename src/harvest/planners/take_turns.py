@@ -139,6 +139,7 @@ def way_back(
     apple: int,
     window: Window,
     q_pull_end,
+    *,
     t_leave: float,
     carrying: bool,
     q_release,
@@ -159,16 +160,16 @@ def way_back(
         kit.strict_checker,
         apple,
         window.direction,
-        window.branch,
-        q_pull_end,
-        t_leave,
-        carrying,
-        q_release,
-        timing.vehicle_x,
-        timing.speed,
-        timing.standoff,
-        trip,
-        rng,
+        branch=window.branch,
+        q_start=q_pull_end,
+        t_detach=t_leave,
+        carrying=carrying,
+        q_release=q_release,
+        vehicle_x=timing.vehicle_x,
+        speed=timing.speed,
+        standoff=timing.standoff,
+        settings=trip,
+        rng=rng,
         last_resort=False,  # planned ahead: failing only means not taking this trip
     )
     if back is None:
@@ -217,7 +218,9 @@ def park_move(kit: ArmKit, q_from, t0: float, trip: TripSettings) -> Segment | N
         for goal in goals:
             if any(np.allclose(g, q_from) for g in goals):
                 break  # parked already
-            raw = rrt_connect(q_from, goal, valid, JOINT_LOWER, JOINT_UPPER, rng, 3000)
+            raw = rrt_connect(
+                q_from, goal, valid, JOINT_LOWER, JOINT_UPPER, rng=rng, max_iterations=3000
+            )
             if raw is not None:
                 kit.park_paths[key] = shortcut(raw, valid, rng)
                 break
@@ -233,6 +236,7 @@ def plan_trip(
     window: Window,
     q_start,
     t_end: float,
+    *,
     t_ready: float,
     t_contact_min: float,
     q_release,
@@ -256,15 +260,15 @@ def plan_trip(
         kit.row_checker,
         apple,
         window.direction,
-        window.branch,
-        q_start,
-        t_ready,
-        t_contact_min,
-        timing.vehicle_x,
-        timing.speed,
-        timing.standoff,
-        trip,
-        rng,
+        branch=window.branch,
+        q_start=q_start,
+        t_ready=t_ready,
+        t_contact_min=t_contact_min,
+        vehicle_x=timing.vehicle_x,
+        speed=timing.speed,
+        standoff=timing.standoff,
+        settings=trip,
+        rng=rng,
     )
     if out is None:
         return None
@@ -276,12 +280,12 @@ def plan_trip(
         apple,
         window.direction,
         window.branch,
-        out.approach.q[-1],
-        out.t_contact,
-        t_reserved,
-        timing.vehicle_x,
-        timing.standoff,
-        trip.limits,
+        q_start=out.approach.q[-1],
+        t0=out.t_contact,
+        t1=t_reserved,
+        vehicle_x=timing.vehicle_x,
+        standoff=timing.standoff,
+        limits=trip.limits,
     )
     if pull is None:
         return None
@@ -303,7 +307,17 @@ def plan_trip(
         plan.partial = True
         return plan
     back = way_back(
-        scene, kit, apple, window, pull.q[-1], pull.end, True, q_release, timing, trip, rng
+        scene,
+        kit,
+        apple,
+        window,
+        pull.q[-1],
+        t_leave=pull.end,
+        carrying=True,
+        q_release=q_release,
+        timing=timing,
+        trip=trip,
+        rng=rng,
     )
     if back is None:
         return None
@@ -356,7 +370,7 @@ class StripRules:
     edge_q: dict[int, np.ndarray] = field(default_factory=dict)  # wait outside: per arm
 
 
-def _to_edge(scene, kit, q_start, t_end, t_ready, q_edge, until, timing, rng):
+def _to_edge(scene, kit, q_start, t_end, t_ready, *, q_edge, until, timing, rng):
     """
     Wait outside: from the start to the arm's waiting pose at the edge of the strip,
     and hold there until `until`. None if no safe way there is found.
@@ -380,6 +394,7 @@ def clear_trip(
     reservations: Reservations,
     candidate: Candidate,
     t_ready: float,
+    *,
     timing: TripTiming,
     trip: TripSettings,
     rng,
@@ -406,14 +421,14 @@ def clear_trip(
             reservations,
             candidate,
             t_ready,
-            timing,
-            trip,
-            rng,
-            delay_step,
-            max_replans,
-            decision,
-            strip,
-            detours,
+            timing=timing,
+            trip=trip,
+            rng=rng,
+            delay_step=delay_step,
+            max_replans=max_replans,
+            decision=decision,
+            strip=strip,
+            detours=detours,
         )
     finally:
         kit.planner.keep_clear = None  # a detour test never outlives its trip
@@ -425,6 +440,7 @@ def _clear_trip(
     reservations: Reservations,
     candidate: Candidate,
     t_ready: float,
+    *,
     timing: TripTiming,
     trip: TripSettings,
     rng,
@@ -474,19 +490,20 @@ def _clear_trip(
             window,
             start_q,
             start_t,
-            ready,
-            t_contact_min,
-            q_release,
-            timing,
-            trip,
-            rng,
-            reject,
+            t_ready=ready,
+            t_contact_min=t_contact_min,
+            q_release=q_release,
+            timing=timing,
+            trip=trip,
+            rng=rng,
+            reject=reject,
         )
         if plan is not None and prefix:
             plan.segments = prefix + plan.segments
         return plan
 
     if strip is not None:  # a quick look first: is the apple in the strip, and held?
+        assert scene.row is not None
         apple_x = float(scene.row.apples[window.apple][0])
         until = strip.lock.pick_conflict(
             arm, apple_x, t_contact_min, timing.vehicle_x, reservations
@@ -496,7 +513,17 @@ def _clear_trip(
                 decision.locked = True
                 return None
             prefix[:] = (
-                _to_edge(scene, kit, q_start, t_end, t_ready, strip.edge_q[arm], until, timing, rng)
+                _to_edge(
+                    scene,
+                    kit,
+                    q_start,
+                    t_end,
+                    t_ready,
+                    q_edge=strip.edge_q[arm],
+                    until=until,
+                    timing=timing,
+                    rng=rng,
+                )
                 or []
             )
             if not prefix:
@@ -520,6 +547,7 @@ def _clear_trip(
             clash = _check(plan, blocked, early)
         before = None
         if clash is not None and clash.other == -1:  # the strip is held
+            assert strip is not None  # only the strip lock reports a clash with arm -1
             if strip.wait_outside and not prefix:
                 prefix[:] = (
                     _to_edge(
@@ -528,10 +556,10 @@ def _clear_trip(
                         q_start,
                         t_end,
                         t_ready,
-                        strip.edge_q[arm],
-                        clash.t,
-                        timing,
-                        rng,
+                        q_edge=strip.edge_q[arm],
+                        until=clash.t,
+                        timing=timing,
+                        rng=rng,
                     )
                     or []
                 )
@@ -551,12 +579,12 @@ def _clear_trip(
                 window.apple,
                 window,
                 pull.traj.q[-1],
-                pull.traj.end,
-                True,
-                kit.q_default,
-                timing,
-                trip,
-                rng,
+                t_leave=pull.traj.end,
+                carrying=True,
+                q_release=kit.q_default,
+                timing=timing,
+                trip=trip,
+                rng=rng,
             )
             if back is not None:
                 keep = [s for s in plan.segments if s.traj.end <= pull.traj.end + 1e-12]
@@ -584,6 +612,7 @@ def _clear_trip(
             s.kind in TRAVEL and s.traj.start <= clash.t <= s.traj.end for s in plan.segments
         )
         if tries > 0 and clash.other >= 0 and travelling:
+            assert detours is not None  # tries > 0 only with detours
             around.append((clash.other, clash.t - detours.window, clash.t + detours.window))
             kit.planner.keep_clear = reservations.keep_clear_of(arm, around, detours.margin)
             tries -= 1
@@ -605,7 +634,7 @@ def _clear_trip(
             else steps_done
         )
         dt = _first_clear_delay(
-            blocked, plan, q_start, t_end, delay_step, min(steps_deadline, steps_done)
+            blocked, plan, q_start, t_end, delay_step, k_max=min(steps_deadline, steps_done)
         )
         if dt is None:
             decision.clashed = True
@@ -632,7 +661,7 @@ def _check(plan: TripPlan, blocked, early):
     return early[0] if plan.partial else blocked(plan.segments)
 
 
-def _first_clear_delay(blocked, plan, q_start, t_end, step, k_max) -> float | None:
+def _first_clear_delay(blocked, plan, q_start, t_end, step, *, k_max) -> float | None:
     """
     The earliest delay (a multiple of `step`, at most k_max steps) at which the trip,
     shifted in time, is clear: tries 1, 2, 4, 8, ... steps, then the steps in between.

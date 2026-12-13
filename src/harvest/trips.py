@@ -163,7 +163,7 @@ class JointTrajectory:
         """
         Hold q still from t0 to t1.
         """
-        return JointTrajectory([t0, t1], [q, q])
+        return JointTrajectory(np.array([t0, t1]), np.array([q, q]))
 
 
 @dataclass
@@ -198,8 +198,8 @@ class Segment:
 
 def _densify(path, max_step: float) -> np.ndarray:
     out = [np.asarray(path[0], float)]
-    for a, b in zip(path, path[1:], strict=False):
-        a, b = np.asarray(a, float), np.asarray(b, float)
+    for p, q in zip(path, path[1:], strict=False):
+        a, b = np.asarray(p, float), np.asarray(q, float)
         n = max(1, int(np.ceil(np.max(np.abs(b - a)) / max_step)))
         out.extend(a + (b - a) * (k / n) for k in range(1, n))
         out.append(b)  # exactly, not a + (b - a), which can be off in the last digit
@@ -252,17 +252,17 @@ def quintic(p0, v0, p1, v1, duration: float) -> Callable[[float], np.ndarray]:
     Position over time from (p0, v0) to (p1, v1), zero acceleration at both ends.
     """
     p0, v0, p1, v1 = (np.asarray(a, float) for a in (p0, v0, p1, v1))
-    T = duration
-    # Coefficients of p(s) = c0 + c1 s + ... + c5 s^5, s in [0, T].
+    t_end = duration
+    # Coefficients of p(s) = c0 + c1 s + ... + c5 s^5, s in [0, t_end].
     c0, c1, c2 = p0, v0, np.zeros_like(p0)
-    d = p1 - p0 - v0 * T
+    d = p1 - p0 - v0 * t_end
     e = v1 - v0
-    c3 = (10 * d - 4 * e * T) / T**3
-    c4 = (-15 * d + 7 * e * T) / T**4
-    c5 = (6 * d - 3 * e * T) / T**5
+    c3 = (10 * d - 4 * e * t_end) / t_end**3
+    c4 = (-15 * d + 7 * e * t_end) / t_end**4
+    c5 = (6 * d - 3 * e * t_end) / t_end**5
 
     def position(s: float) -> np.ndarray:
-        s = min(max(float(s), 0.0), T)
+        s = min(max(float(s), 0.0), t_end)
         return c0 + c1 * s + c2 * s**2 + c3 * s**3 + c4 * s**4 + c5 * s**5
 
     return position
@@ -315,6 +315,7 @@ def track_cup(
     branch: int,
     cup_pose: Callable[[float], np.ndarray],
     t0: float,
+    *,
     t1: float,
     vehicle_x: Callable[[float], float],
     q_start,
@@ -370,6 +371,7 @@ def first_collision(
     arm: int,
     traj: JointTrajectory,
     vehicle_x: Callable[[float], float],
+    *,
     carrying: bool = False,
     carried_radius: float | None = None,
     max_joint_step: float = 0.01,
@@ -450,6 +452,7 @@ class TransitPlanner:
         q_start,
         q_goal,
         rng,
+        *,
         carrying: bool = False,
         radius: float | None = None,
         snapshot_x: float | None = None,
@@ -469,7 +472,13 @@ class TransitPlanner:
             return keep_clear is None or keep_clear(q)
 
         raw = rrt_connect(
-            q_start, q_goal, valid, JOINT_LOWER, JOINT_UPPER, rng, self.max_iterations
+            q_start,
+            q_goal,
+            valid,
+            JOINT_LOWER,
+            JOINT_UPPER,
+            rng=rng,
+            max_iterations=self.max_iterations,
         )
         if raw is None:
             return None
@@ -481,6 +490,7 @@ class TransitPlanner:
         q_goal,
         t0: float,
         rng,
+        *,
         carrying: bool = False,
         radius: float | None = None,
         snapshot_x: float | None = None,
@@ -488,7 +498,9 @@ class TransitPlanner:
         """
         A timed transit starting at t0, or None if no path was found.
         """
-        path = self.path(q_start, q_goal, rng, carrying, radius, snapshot_x)
+        path = self.path(
+            q_start, q_goal, rng, carrying=carrying, radius=radius, snapshot_x=snapshot_x
+        )
         if path is None:
             return None
         return time_path(path, self.limits, t0)
@@ -548,6 +560,7 @@ def _poses(scene: Scene, apple: int, direction_vec, standoff: float):
     World poses of the cup on the apple and at the standoff point.
     """
     row = scene.row
+    assert row is not None
     contact = pick_pose(row.apples[apple], row.apple_radii[apple], direction_vec)
     back = contact.copy()
     back[:3, 3] -= standoff * contact[:3, 2]
@@ -569,6 +582,7 @@ def plan_outbound(
     row_checker: CollisionChecker,
     apple: int,
     direction: int,
+    *,
     branch: int,
     q_start,
     t_ready: float,
@@ -640,11 +654,11 @@ def plan_outbound(
                 branch,
                 _moving_pose(contact, path, t_arrive),
                 t_arrive,
-                t_contact,
-                vehicle_x,
-                transit.q[-1],
-                settings.limits,
-                margin,
+                t1=t_contact,
+                vehicle_x=vehicle_x,
+                q_start=transit.q[-1],
+                limits=settings.limits,
+                margin=margin,
             )
             if approach is None:
                 break  # too fast for the joints here: try a slower approach
@@ -663,6 +677,7 @@ def hold_on_apple(
     apple: int,
     direction: int,
     branch: int,
+    *,
     q_start,
     t0: float,
     t1: float,
@@ -676,7 +691,17 @@ def hold_on_apple(
     contact, _ = _poses(scene, apple, approach_directions()[direction], standoff)
     if t1 - t0 < 1e-6:
         t1 = t0 + 1e-3
-    return track_cup(scene, arm, branch, lambda _t: contact, t0, t1, vehicle_x, q_start, limits)
+    return track_cup(
+        scene,
+        arm,
+        branch,
+        lambda _t: contact,
+        t0,
+        t1=t1,
+        vehicle_x=vehicle_x,
+        q_start=q_start,
+        limits=limits,
+    )
 
 
 def plan_return(
@@ -685,6 +710,7 @@ def plan_return(
     row_checker: CollisionChecker,
     apple: int,
     direction: int,
+    *,
     branch: int,
     q_start,
     t_detach: float,
@@ -706,6 +732,7 @@ def plan_return(
                  failing just means not taking that trip.
     """
     arm = planner.arm
+    assert scene.row is not None
     radius = float(scene.row.apple_radii[apple])
     contact, _ = _poses(scene, apple, approach_directions()[direction], standoff)
     # Near a singularity small cup motions need large joint motions; the joint limits
@@ -724,15 +751,20 @@ def plan_return(
             branch,
             _moving_pose(contact, path, t_detach),
             t_detach,
-            t_back,
-            vehicle_x,
-            q_start,
-            settings.limits,
-            margin,
+            t1=t_back,
+            vehicle_x=vehicle_x,
+            q_start=q_start,
+            limits=settings.limits,
+            margin=margin,
         )
         if retreat is None:
             continue
-        if first_collision(row_checker, arm, retreat, vehicle_x, carrying, radius) is not None:
+        if (
+            first_collision(
+                row_checker, arm, retreat, vehicle_x, carrying=carrying, carried_radius=radius
+            )
+            is not None
+        ):
             continue
         # The arm must get back. Plan in the vehicle frame first; if every timed replay hits
         # the row, plan around the row as it stands when the move starts; and if no path is
@@ -744,11 +776,27 @@ def plan_return(
             planner.max_iterations = budget
             for _ in range(settings.attempts):
                 transit = planner.plan(
-                    retreat.q[-1], q_release, t_back, rng, carrying, radius, snapshot_x
+                    retreat.q[-1],
+                    q_release,
+                    t_back,
+                    rng,
+                    carrying=carrying,
+                    radius=radius,
+                    snapshot_x=snapshot_x,
                 )
                 if transit is None:
                     continue
-                if first_collision(row_checker, arm, transit, vehicle_x, carrying, radius) is None:
+                if (
+                    first_collision(
+                        row_checker,
+                        arm,
+                        transit,
+                        vehicle_x,
+                        carrying=carrying,
+                        carried_radius=radius,
+                    )
+                    is None
+                ):
                     planner.max_iterations = settings.max_iterations
                     return Return(retreat, transit)
         planner.max_iterations = settings.max_iterations

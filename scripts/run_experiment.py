@@ -69,7 +69,7 @@ def run_from_snapshot(args) -> int:
     for method in args.method or []:
         command += ['--method', method]
     env = dict(os.environ, HARVEST_RESULTS_DIR=str(RESULTS_DIR))
-    return subprocess.run(command, cwd=tree, env=env).returncode
+    return subprocess.run(command, cwd=tree, env=env, check=False).returncode
 
 
 def main():
@@ -112,7 +112,7 @@ def main():
     )
     if args.dry_run or not todo:
         return
-    failed = run_jobs(jobs, out_dir, args.workers, args.rerun_stale)
+    failed = run_jobs(jobs, out_dir, workers=args.workers, rerun_stale=args.rerun_stale)
     if failed:
         print(f'{len(failed)} runs failed; see the .error.txt files in {out_dir / "runs"}')
         sys.exit(1)
