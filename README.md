@@ -19,7 +19,7 @@ uv run python main_results.py --no-render    # the same without the two MuJoCo p
 ```
 
 The figures, tables and `numbers.tex` (every number the text quotes) go to
-`paper/figures/`. With the run records in the ZIP, `--no-render` takes a few minutes.
+`paper/figures/`. With the run records in the ZIP, `--no-render` takes a few seconds.
 The full run also renders the scene and reruns one test run for the frames strip,
 about 45 minutes, and checks that the rerun picks exactly as its record.
 
@@ -56,7 +56,7 @@ windows) and `scripts/count_arm_checks.py` (arm-to-arm checks per motion).
 ## Checks
 
 ```bash
-uv run pytest                 # every test, about half an hour
+uv run pytest                 # every test, about 40 minutes
 uv run ruff format --check .
 uv run ruff check .
 uv run ty check
