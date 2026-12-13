@@ -79,7 +79,7 @@ Boston University\\
 Robot arms on a harvester that drives along a fruit wall can reach each fruit only while
 it passes. Obstacles shorten that time, split it, and block some ways to approach the
 fruit. Arms whose reaches overlap also have to keep out of each other's way, and an arm
-that waits can lose its next fruit. We compute obstacle-aware \emph{pick windows}: the
+that waits can lose its next fruit. We compute obstacle-aware \emph{pick windows}, the
 carrier positions at which an arm can pick a target without a collision, per approach
 direction and arm posture. We schedule each arm by window deadlines and choose the next
 trips of all free arms together, a \emph{joint schedule}. A timed check provably keeps the
@@ -325,8 +325,8 @@ on separate rows and are the same for every method.
 
 \subsection{Keeping overlapping arms apart}
 
-Each arm's committed motion is a \emph{timeline}: a sequence of timed segments that ends in
-a pose where the arm can wait. A plan is committed only if it stays clear of every other
+Each arm's committed motion is a \emph{timeline}. It is a sequence of timed segments that
+ends in a pose where the arm can wait. A plan is committed only if it stays clear of every other
 arm's timeline. Another arm never changes a commitment. Pulls end at random, so a trip
 reserves the longest pull. An arm whose pull ends early can leave early if its new way out
 is clear.
@@ -564,7 +564,7 @@ Spacing the arms apart removes the conflict. Separated arms pick \ApmSepSlow{} a
 joint schedule at 1.5\,cm/s, on every row. At 3\,cm/s it is
 $\SepOverJsFast\pm\SepOverJsCiFast$ more, on \SepOverJsRowsFast{} of \Rows{} rows. The
 separated arms never come closer than \ClosestGapSeparated\,cm to each other. Every apple
-still passes every arm, so spacing costs no reach. It costs machine length: 5.0\,m instead
+still passes every arm, so spacing costs no reach. It makes the machine 5.0\,m long instead
 of 2.6\,m. So overlapping arms pick slightly fewer apples per minute, from a machine about
 half as long.
 
