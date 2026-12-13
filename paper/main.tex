@@ -76,24 +76,20 @@ Boston University\\
 % ======================================================================================
 \iffullpaper
 \begin{abstract}
-Some robot arms pick targets that move past them, such as arms on a harvester driving
-along a fruit wall or arms beside a conveyor. An arm can reach each target only while it
-passes. Obstacles shorten that time, split it, and block some of the ways to approach the
-target. When the reaches of several arms overlap, the arms also have to keep out of each
-other's way, and an arm that waits can lose its next target. We compute obstacle-aware
-\emph{pick windows}. A pick window is the set of positions of the moving carrier at which
-an arm can pick a target without a collision, for one \emph{mode}: one approach direction
-and arm posture. We schedule each arm by the deadlines of its windows. Overlapping arms
-are coordinated by timing. The next trips of all free arms are chosen together, and a
-timed arm-to-arm check provably keeps a clearance between them. We test this in MuJoCo
-with three UR5e arms on a moving apple harvester, over \Runs{} seeded runs. A planner that
-ignores the branches delivers only \ObDeliveredFast--\ObDeliveredSlow\% of the picks it
-plans. Pick windows come within the row-to-row noise of a planner that checks every trip
-for collisions, at about half its planning time. The joint schedule picks
-\JsOverTtFast--\JsOverTtSlow{} more apples per minute than taking turns and
-\JsOverWoSlow--\JsOverWoFast{} more than waiting outside a shared zone, on every row. It
-picks more than fixed zones in \JsOverFzRowsBoth{} of \RunsBoth{} runs. Arms spaced so that
-their reaches never meet pick slightly more, but the machine is nearly twice as long.
+Robot arms on a harvester that drives along a fruit wall can reach each fruit only while
+it passes. Obstacles shorten that time, split it, and block some ways to approach the
+fruit. Arms whose reaches overlap also have to keep out of each other's way, and an arm
+that waits can lose its next fruit. We compute obstacle-aware \emph{pick windows}: the
+carrier positions at which an arm can pick a target without a collision, per approach
+direction and arm posture. We schedule each arm by window deadlines and choose the next
+trips of all free arms together, a \emph{joint schedule}. A timed check provably keeps the
+arms apart. Over \Runs{} seeded MuJoCo runs with three UR5e arms, a planner that ignores
+the branches delivers only \ObDeliveredFast--\ObDeliveredSlow\% of the picks it plans.
+Pick windows come within the row-to-row noise of checking every trip for collisions, at
+about half the planning time. The joint schedule picks \JsOverTtFast--\JsOverTtSlow{} more
+apples per minute than taking turns and \JsOverWoSlow--\JsOverWoFast{} more than waiting
+outside a shared zone, on every row, and more than fixed zones in \JsOverFzRowsBoth{} of
+\RunsBoth{} runs.
 \end{abstract}
 \else
 % Introduction-and-methods version: the abstract quotes results, so it waits for the final
@@ -182,28 +178,43 @@ Our contributions are:
 \section{Related Work}
 \label{sec:related}
 
-Zhu and Vougioukas schedule many Cartesian arms on a simulated harvester that drives
-continuously. The arms stacked in each of its fixed frames yield to each other vertically.
-Branches are assumed to block no fruit \cite{zhu2026fast}. Zhang \etal pick white
+\paragraph{Multi-arm harvesters.} Zhu and Vougioukas schedule many Cartesian arms on a
+simulated harvester that drives continuously. The arms stacked in each of its fixed frames
+yield to each other vertically. Branches are assumed to block no fruit \cite{zhu2026fast}.
+They class earlier multi-arm harvesters as moving at a constant speed
+\cite{zion2014harvest,mann2016combinatorial,arikapudi2023robotic} or stopping to pick
+\cite{barnett2020work,li2023multiarm,guo2025dynamic,li2024intermittent}, and some keep
+rows of arms that do not overlap \cite{pueyo2024improving}. Zhang \etal pick white
 asparagus with two arms in independent areas while the machine moves
-\cite{zhang2025parallel}. Harvesters whose jointed arms share a workspace stop the
-vehicle to pick. Lu \etal coordinate two tomato-picking arms by staggering their timing,
-waiting outside the shared zone and repairing the plan during execution
-\cite{lu2026closed}. Liu \etal delay the later of two strawberry-picking arms when their
-picks come close \cite{liu2026conflict}. Williams \etal keep four kiwifruit arms 150\,mm
-apart \cite{williams2019robotic}. In these, waiting costs time but not fruit.
+\cite{zhang2025parallel}. Harvesters whose jointed arms share a workspace stop the vehicle
+to pick. Lu \etal coordinate two tomato-picking arms by staggering their timing, waiting
+outside the shared zone and repairing the plan during execution \cite{lu2026closed}. Liu
+\etal delay the later of two strawberry-picking arms when their picks come close
+\cite{liu2026conflict}. Williams \etal keep four kiwifruit arms 150\,mm apart
+\cite{williams2019robotic}. The dual-arm apple harvester of Huang \etal also stops at each
+tree, and orders each arm's picks with a genetic algorithm \cite{huang2024design}. In
+these, waiting costs time but not fruit.
+Other work orders the picks \cite{kurtser2020planning}, redraws the arms' zones at each
+cycle from the visible fruit \cite{yan2025task}, or learns which target and arm go next on
+static layouts \cite{xie2025dynamic}.
 
-Bac \etal choose grasp poses that avoid the dense stems of sweet pepper
-\cite{bac2016analysis}. Arikapudi and Vougioukas measure how canopy constraints and the
-range of approach directions limit the fruit a telescoping arm can reach
-\cite{arikapudi2021robotic}. This is the closest analysis to our per-mode windows. With
-moving targets, the closest setting to ours is that of Tika \etal, who schedule two arms
-that pick moving objects into moving trays in a shared workspace \cite{tika2020optimal}.
-Their only obstacle is the belt, the arms are kept apart only at their end effectors, and
-the schedule ignores when objects leave reach. Our windows apply the idea of planning over safe time intervals
-\cite{phillips2011sipp} to the times a target is reachable. Multi-arm motion planners
-search the arms' composite configuration space \cite{shome2020drrt}. We coordinate by
-timing instead, since the arms set off at different times and pulls end at random.
+\paragraph{Obstacles and approach directions.} Van Henten \etal plan collision-free motions
+for a cucumber-picking robot \cite{vanhenten2003collision}. Bac \etal choose grasp poses
+that avoid the dense stems of sweet pepper \cite{bac2016analysis}. Arikapudi and
+Vougioukas measure how canopy constraints and the range of approach directions limit the
+fruit a telescoping arm can reach \cite{arikapudi2021robotic}. This is the closest
+analysis to our per-mode windows, but it is static, with no motion or timing.
+
+\paragraph{Moving targets and multi-arm planning.} With moving targets, the closest
+setting to ours is that of Tika \etal, who schedule two arms that pick
+moving objects into moving trays in a shared workspace \cite{tika2020optimal}. Their only
+obstacle is the belt, the arms are kept apart only at their end effectors, and the
+schedule ignores when objects leave reach. Our windows apply the idea of planning over
+safe time intervals \cite{phillips2011sipp} to the times a target is reachable.
+Multi-arm motion planners search the arms' composite configuration space
+\cite{shome2020drrt} or learn to plan reaching for many arms \cite{lai2025roboballet}. We
+coordinate by timing instead, since the arms set off at different times and pulls end at
+random.
 
 % ======================================================================================
 \section{Problem Formulation}
@@ -400,7 +411,9 @@ with the same random draws, at 1.5 and 3\,cm/s. The rows' seeds were fixed befor
 result and never used for tuning. Near the ends of a row the arms wait for the first
 apples or run out of apples, so we count only apples between 1\,m and 9\,m. We divide by
 the time the vehicle takes to pass that stretch. Methods are compared row by row, with
-95\% $t$-intervals over the rows.
+95\% $t$-intervals over the rows. Every run is seeded and repeats exactly. The code is
+submitted with this paper, together with the run records and one script that makes every
+figure, table and quoted number from them.
 
 \paragraph{Planning time.} One onboard computer plans for all arms, one decision at a
 time. Each decision is charged a fixed 0.3\,s of simulated time, however many trip plans

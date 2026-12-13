@@ -599,6 +599,22 @@ listed in the PR. Decisions:
   "therefore" or "thus". All numbers and claims unchanged. The sim-only simplifications
   the paper had left out (cup holds still during the pull, apple put straight in the bin,
   vehicle body not checked against the row) were added to Discussion, Simulation.
+- **Against the course's grading criteria** (2026-12-13, the user asked for all four
+  fixes): related work in three headed paragraphs (multi-arm harvesters; obstacles and
+  approach directions; moving targets and multi-arm planning) with 14 more sources from
+  the literature review, each claim limited to what docs/related-work-sources.md records
+  (the stop/move classes are credited to Zhu and Vougioukas); the abstract cut to about
+  180 words; a reproducibility sentence in Experiments (code, run records and the figure
+  script are submitted with the paper); the README rewritten for the code submission.
+  Still 8 pages.
+- **Code style of the ME570 homework, checked with uv, ruff and ty** (2026-12-13, the
+  user): docstrings on every public module, class and function with the quotes on their
+  own lines, single quotes, optional arguments keyword-only, pylint naming; ty added and
+  passing. Pylint's size limits (5 arguments, 50 statements, 12 branches) stay off: the
+  simulator functions that made the results exceed them, and splitting them now would
+  mean submitting code other than the code that made the results. The restyle does not
+  change what the code computes: syntax trees are identical apart from docstrings for the
+  layout pass, and reruns of one job per method match their records.
 - **The spare page** goes to a strip of frames from a test run of the joint schedule
   (`scripts/render_frames.py`: reruns test row 100 at 1.5 cm/s, checks the rerun picks
   exactly as the sweep's record, caches it in results/frames/) and a fuller discussion:
