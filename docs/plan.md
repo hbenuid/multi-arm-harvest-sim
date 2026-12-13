@@ -579,7 +579,7 @@ experiments. The intermediate PDF is 4 pages with references and the full paper 
 
 ### The final paper (decided 2026-12-12, the user)
 
-The full report is due within two days of 2026-12-12 (the course moved the date past Dec 10),
+The full report is due 2026-12-13 (the course moved the date past Dec 10; the user, 2026-12-12),
 same rules: CVPR camera-ready, at most 8 pages including references. The user asked the
 agent to finish `main.tex` (branch paper/full-draft): the introduction, related work,
 problem and method stay as revised on Dec 8, and the agent redrafts the abstract,
@@ -625,7 +625,7 @@ take-turns planner and two-arm run; M2c the baselines). Each PR description expl
 words what it does, how to run it and what to look at.
 
 **Deadline: the final paper was due Dec 10** (confirmed by the user 2026-12-01; there is no
-draft or peer-review step; moved to about Dec 14, see "The final paper"). **Format** (decided 2026-12-01): the CVPR template, final
+draft or peer-review step; moved to Dec 13, see "The final paper"). **Format** (decided 2026-12-01): the CVPR template, final
 version (author block, no line numbers), as the course's example papers use, in Times as the
 template sets it (under XeTeX/Tectonic `main.tex` loads the TeX Gyre clones, since the
 template's `times` package falls back to Latin Modern there; fixed 2026-12-08); **at most 8
