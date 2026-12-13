@@ -591,7 +591,14 @@ listed in the PR. Decisions:
   within the row-to-row noise (check each trip ahead on 4 of 5 rows at 1.5 cm/s, 2 of 5 at
   3 cm/s), so pick windows "come within the noise" of checking every trip (was "reach the
   throughput"), and their gain is planning time. The joint schedule against fixed zones is
-  ahead in 9 of 10 paired runs but the intervals reach zero, and the text says so.
+  ahead in 9 of 10 paired runs, and the text says how sure that is: the interval reaches
+  zero at 1.5 cm/s and only just clears it at 3 cm/s (2.07 ± 1.98; the Dec 12 draft wrongly
+  said both reach zero, fixed 2026-12-13).
+- **Wording in the style of the user's ME570 homework** (2026-12-13, the user): short
+  declarative sentences, everyday words, no asides in parentheses, "so" rather than
+  "therefore" or "thus". All numbers and claims unchanged. The sim-only simplifications
+  the paper had left out (cup holds still during the pull, apple put straight in the bin,
+  vehicle body not checked against the row) were added to Discussion, Simulation.
 - **The spare page** goes to a strip of frames from a test run of the joint schedule
   (`scripts/render_frames.py`: reruns test row 100 at 1.5 cm/s, checks the rerun picks
   exactly as the sweep's record, caches it in results/frames/) and a fuller discussion:
