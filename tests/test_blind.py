@@ -1,5 +1,7 @@
-"""Tests for the obstacle-blind baseline: planning as if there were no branches, a
-protective stop at the first touch, and backing out the way it came."""
+"""
+Tests for the obstacle-blind baseline: planning as if there were no branches, a
+protective stop at the first touch, and backing out the way it came.
+"""
 
 import numpy as np
 import pytest
@@ -15,8 +17,8 @@ from harvest.trips import TransitPlanner
 from harvest.windows import compute_windows
 
 CLEARANCE = HarvesterLayout().clearance
-SETTINGS = RunSettings(speed=0.03, seed=4, method="obstacle blind")
-FAILED = ("hit", "dropped", "stopped")
+SETTINGS = RunSettings(speed=0.03, seed=4, method='obstacle blind')
+FAILED = ('hit', 'dropped', 'stopped')
 
 
 def test_a_touch_checker_counts_only_actual_contact():
@@ -25,7 +27,7 @@ def test_a_touch_checker_counts_only_actual_contact():
 
     def bar(gap, radius=0.005):
         c = tip + straight * (gap + radius)
-        return Capsule(c - [0, 0, 0.2], c + [0, 0, 0.2], radius, "shoot")
+        return Capsule(c - [0, 0, 0.2], c + [0, 0, 0.2], radius, 'shoot')
 
     for gap, expected in ((0.001, False), (-0.001, True), (0.015, False)):
         row = Row(RowConfig(), -1, (bar(gap),), np.zeros((0, 3)), np.zeros(0), np.zeros(0, int))
@@ -47,7 +49,7 @@ def test_a_blind_transit_planner_never_plans_around_the_row():
     assert seeing.checker(False, with_row=True).obstacles
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope='module')
 def run():
     scene = build_scene(generate_row(RowConfig(length=0.6), seed=4))
     return run_harvest(scene, compute_windows(scene), SETTINGS)
@@ -63,33 +65,33 @@ def first_touch(run, arm, t0, t1, dt=0.002):
 
 def test_blind_arms_touch_branches_and_lose_picks(run):
     s = run.summary(arm_gap=False)
-    assert s["hits"] > 0 and s["stopped (blind)"] > 0
-    assert s["picked"] < s["reachable"]
+    assert s['hits'] > 0 and s['stopped (blind)'] > 0
+    assert s['picked'] < s['reachable']
 
 
 def test_every_stop_says_why(run):
     for p in run.picks:
         if p.outcome in FAILED:
-            assert p.stop_cause in ("touch", "other arm") and p.t_hit is not None
+            assert p.stop_cause in ('touch', 'other arm') and p.t_hit is not None
         else:
             assert p.stop_cause is None and p.t_hit is None
-        if p.outcome == "hit":
-            assert p.stop_cause == "touch"
-        if p.outcome == "stopped":
-            assert p.stop_cause == "other arm"
+        if p.outcome == 'hit':
+            assert p.stop_cause == 'touch'
+        if p.outcome == 'stopped':
+            assert p.stop_cause == 'other arm'
 
 
 def test_the_arm_stops_at_its_first_touch_and_not_before(run):
     stops = [p for p in run.picks if p.outcome in FAILED]
-    assert any(p.stop_cause == "touch" for p in stops)
+    assert any(p.stop_cause == 'touch' for p in stops)
     for p in stops:
         # Whatever the cause, no touch from setting off until the stop ...
         assert first_touch(run, p.arm, p.t_depart, p.t_hit - 0.004) is None
-        if p.stop_cause == "touch":  # ... and its own touch right at it
+        if p.stop_cause == 'touch':  # ... and its own touch right at it
             assert first_touch(run, p.arm, p.t_hit - 0.004, p.t_hit + 0.004) is not None
         else:  # ... or the other arm touched a branch first
             assert any(
-                q.arm != p.arm and q.stop_cause == "touch" and q.t_hit <= p.t_hit + 1e-9
+                q.arm != p.arm and q.stop_cause == 'touch' and q.t_hit <= p.t_hit + 1e-9
                 for q in stops
             )
 
@@ -97,7 +99,7 @@ def test_the_arm_stops_at_its_first_touch_and_not_before(run):
 def test_after_a_touch_no_other_arm_sets_off_on_a_plan_made_before_it(run):
     # A trip planned before another arm's touch, but not started then, is called off and
     # planned again; it is kept only when its arm had nowhere safe to wait (counted).
-    touches = [p for p in run.picks if p.stop_cause == "touch"]
+    touches = [p for p in run.picks if p.stop_cause == 'touch']
     stale = [
         (p, q)
         for q in touches
@@ -110,7 +112,7 @@ def test_after_a_touch_no_other_arm_sets_off_on_a_plan_made_before_it(run):
 
 def test_a_picked_apple_was_never_touched_on_its_trip(run):
     for p in run.picks:
-        if p.outcome == "picked":
+        if p.outcome == 'picked':
             assert first_touch(run, p.arm, p.t_depart, p.t_release) is None
 
 
@@ -119,7 +121,7 @@ def test_after_stopping_the_arm_backs_out_the_way_it_came(run):
         if p.outcome not in FAILED:
             continue
         segments = run.timelines[p.arm].segments
-        back = next(s for s in segments if s.kind == "back out" and s.traj.start >= p.t_hit)
+        back = next(s for s in segments if s.kind == 'back out' and s.traj.start >= p.t_hit)
         wait = back.traj.start - p.t_hit
         for tau in np.linspace(0.0, p.t_hit - p.t_depart, 9):
             np.testing.assert_allclose(
@@ -135,6 +137,6 @@ def test_blind_runs_still_keep_the_arms_apart(run):
 
 def test_a_dropped_apple_lies_on_the_ground(run):
     for p in run.picks:
-        if p.outcome == "dropped":
+        if p.outcome == 'dropped':
             where = run.apple_positions(p.t_hit + 1.0)[p.apple]
             assert where[2] == pytest.approx(run.scene.row.apple_radii[p.apple])

@@ -1,5 +1,7 @@
-"""Tests for the metrics over the middle of the row and the 95% speed, on hand-made run
-records whose answers are known exactly."""
+"""
+Tests for the metrics over the middle of the row and the 95% speed, on hand-made run
+records whose answers are known exactly.
+"""
 
 import math
 
@@ -15,18 +17,18 @@ from harvest.metrics import (
 )
 
 
-def record(xs, reachable, picked, vehicle, row_length=10.0, end_time=1000.0):
+def record(xs, reachable, picked, vehicle, *, row_length=10.0, end_time=1000.0):
     return {
-        "apple_x": list(xs),
-        "reachable": list(reachable),
-        "picked": list(picked),
-        "vehicle": vehicle,
-        "row_length": row_length,
-        "end_time": end_time,
+        'apple_x': list(xs),
+        'reachable': list(reachable),
+        'picked': list(picked),
+        'vehicle': vehicle,
+        'row_length': row_length,
+        'end_time': end_time,
     }
 
 
-CONTINUOUS = {"mode": "continuous", "speed": 0.02, "x0": -2.0}
+CONTINUOUS = {'mode': 'continuous', 'speed': 0.02, 'x0': -2.0}
 
 
 def test_only_reachable_apples_inside_the_stretch_count():
@@ -34,6 +36,7 @@ def test_only_reachable_apples_inside_the_stretch_count():
     reach = [True, True, False, True, True, True, True]
     pick = [True, True, False, False, True, True, True]
     r = middle_rates(record(xs, reach, pick, CONTINUOUS), 2.0, 6.0)
+    assert r is not None
     # Inside [2, 6): 2.0, 2.5 (unreachable), 3.0, 5.99; the apple at 6.0 is outside.
     assert (r.reachable, r.picked) == (3, 2)
     assert r.seconds == pytest.approx(4.0 / 0.02)
@@ -43,11 +46,11 @@ def test_only_reachable_apples_inside_the_stretch_count():
 
 
 def test_an_apple_picked_that_no_arm_could_reach_is_an_error():
-    with pytest.raises(ValueError, match="no arm could reach"):
+    with pytest.raises(ValueError, match='no arm could reach'):
         middle_rates(record([3.0], [False], [True], CONTINUOUS), 2.0, 6.0)
-    for method in ("take turns", "check each trip", "joint schedule"):
-        with pytest.raises(ValueError, match="no arm could reach"):
-            rec = record([3.0], [False], [True], CONTINUOUS) | {"job": {"method": method}}
+    for method in ('take turns', 'check each trip', 'joint schedule'):
+        with pytest.raises(ValueError, match='no arm could reach'):
+            rec = record([3.0], [False], [True], CONTINUOUS) | {'job': {'method': method}}
             middle_rates(rec, 2.0, 6.0)
 
 
@@ -55,27 +58,29 @@ def test_obstacle_blind_may_pick_an_apple_only_by_cutting_the_clearance():
     # It stops only at a touch, so it can reach an apple no arm reaches 2 cm clear of the
     # branches: the apple counts as picked, the denominator stays the row's reachable ones.
     rec = record([3.0, 4.0], [False, True], [True, True], CONTINUOUS)
-    r = middle_rates(rec | {"job": {"method": "obstacle blind"}}, 2.0, 6.0)
+    r = middle_rates(rec | {'job': {'method': 'obstacle blind'}}, 2.0, 6.0)
+    assert r is not None
     assert (r.reachable, r.picked) == (1, 2)
 
 
 def test_a_stretch_with_no_apples_has_no_share():
     r = middle_rates(record([0.5], [True], [True], CONTINUOUS), 2.0, 6.0)
+    assert r is not None
     assert r.reachable == 0 and math.isnan(r.picked_share) and r.apples_per_minute == 0
 
 
 def test_the_middle_stretch_keeps_its_margins():
     rec = record([], [], [], CONTINUOUS, row_length=8.0)
     assert stretch(rec, 3.0, 2.0) == (3.0, 6.0)
-    with pytest.raises(ValueError, match="no middle"):
+    with pytest.raises(ValueError, match='no middle'):
         stretch(rec, 4.0, 4.0)
 
 
 # Stops every 3 m, each covering 1.5 m either side; arriving at 0, 100, 250, 330 s.
 STOPS = {
-    "mode": "stop and go",
-    "stops": [[0.0, 1.5], [100.0, 4.5], [250.0, 7.5], [330.0, 10.5]],
-    "covered": [-1.5, 1.5],
+    'mode': 'stop and go',
+    'stops': [[0.0, 1.5], [100.0, 4.5], [250.0, 7.5], [330.0, 10.5]],
+    'covered': [-1.5, 1.5],
 }
 
 
@@ -85,11 +90,13 @@ def test_stop_and_go_counts_whole_stops_from_arrival_to_the_next_arrival():
     # [0, 9] holds stops 0-2 whole (covering 0-3, 3-6, 6-9), passed from arriving at
     # stop 0 (0 s) to arriving at stop 3 (330 s).
     r = middle_rates(rec, 0.0, 9.0)
+    assert r is not None
     assert (r.lo, r.hi) == (0.0, 9.0)
     assert r.seconds == pytest.approx(330.0)
     assert (r.reachable, r.picked) == (6, 4)  # 9.5 is past the stops counted
     # [2, 9]: stop 0 sticks out at the start, so stops 1-2 only (3-9), 100 s to 330 s.
     r = middle_rates(rec, 2.0, 9.0)
+    assert r is not None
     assert (r.lo, r.hi, r.seconds) == (3.0, 9.0, pytest.approx(230.0))
     assert (r.reachable, r.picked) == (4, 3)
 
@@ -107,16 +114,20 @@ def test_with_half_steps_each_stop_owns_the_rear_step_of_what_it_covers():
     xs = [0.2, 1.4, 1.6, 2.9, 3.1, 4.4]
     rec = record(xs, [True] * 6, [True, True, False, True, True, False], half)
     r = middle_rates(rec, 0.0, 4.5)  # stops 0-2 own 0-1.5, 1.5-3, 3-4.5; stop 3 is last
+    assert r is not None
     assert (r.lo, r.hi, r.seconds) == (0.0, 4.5, pytest.approx(190.0))
     assert (r.reachable, r.picked) == (6, 4)
     r = middle_rates(rec, 1.0, 4.5)  # stop 0's stretch starts before 1 m
+    assert r is not None
     assert (r.lo, r.hi, r.seconds) == (1.5, 4.5, pytest.approx(130.0))
     assert (r.reachable, r.picked) == (4, 2)
 
 
 def test_the_share_profile_bins_the_row():
     xs = [0.1, 0.4, 0.6, 1.2]
-    rec = record(xs, [True, True, True, False], [True, False, True, False], CONTINUOUS, 1.5)
+    rec = record(
+        xs, [True, True, True, False], [True, False, True, False], CONTINUOUS, row_length=1.5
+    )
     assert share_profile(rec, 0.5) == [(0.0, 2, 1), (0.5, 1, 1), (1.0, 0, 0)]
 
 
@@ -130,10 +141,10 @@ def test_the_95_speed_is_interpolated_at_the_first_crossing():
 
 
 def test_a_curve_that_never_crosses_reports_a_bound():
-    assert speed_at_share([0.01, 0.02], [0.9, 0.5]) == SpeedAtShare(0.01, "below")
+    assert speed_at_share([0.01, 0.02], [0.9, 0.5]) == SpeedAtShare(0.01, 'below')
     got = speed_at_share([0.01, 0.02], [1.0, 0.96])
-    assert (got.speed, got.bound) == (0.02, "above")
-    assert speed_at_share([0.01, 0.02], [1.0, 0.95]).bound == "above"  # reaching counts
+    assert (got.speed, got.bound) == (0.02, 'above')
+    assert speed_at_share([0.01, 0.02], [1.0, 0.95]).bound == 'above'  # reaching counts
 
 
 def test_a_bad_curve_is_refused():

@@ -1,4 +1,5 @@
-"""How many arm-to-arm checks a timed motion takes (paper, Sec. "Keeping overlapping arms apart").
+"""
+How many arm-to-arm checks a timed motion takes (paper, Sec. "Keeping overlapping arms apart").
 
     uv run python scripts/count_arm_checks.py
 
@@ -25,7 +26,9 @@ SEED = 99
 
 
 def random_motion(scene, arm, rng, t0):
-    """Three random postures of one arm, timed at full speed (as in the tests)."""
+    """
+    Three random postures of one arm, timed at full speed (as in the tests).
+    """
     alone = CollisionChecker(scene, arms=[arm], obstacles=False)
     side = scene.layout.outward(arm)
     lo, hi = sorted([-0.2 * side, 0.7 * side])
@@ -39,20 +42,28 @@ def random_motion(scene, arm, rng, t0):
         if solutions:
             qs.append(solutions[rng.integers(len(solutions))].q)
     traj = time_path(qs, MotionLimits(), t0)
-    return Timeline(arm, qs[0], t0, [Segment("move", traj)])
+    return Timeline(arm, qs[0], t0, [Segment('move', traj)])
 
 
 class CountingChecker(ArmGapChecker):
-    """The planner's checker, counting the exact gap computations (one per check)."""
+    """
+    The planner's checker, counting the exact gap computations (one per check).
+    """
 
     calls = 0
 
-    def gap(self, arm_q):
+    def gap(self, *args, **kwargs):
+        """
+        Count one exact gap computation, then compute it.
+        """
         self.calls += 1
-        return super().gap(arm_q)
+        return super().gap(*args, **kwargs)
 
 
 def main():
+    """
+    Time random motion pairs that stay clear and print how many checks each takes.
+    """
     scene = build_scene(None)
     checker = CountingChecker(scene)  # planning clearance, as the planner uses it
     spans, counts, seconds = [], [], []
@@ -71,19 +82,19 @@ def main():
     spans, counts, seconds = map(np.array, (spans, counts, seconds))
     p5, p50, p95 = np.percentile(counts, [5, 50, 95])
     print(
-        f"{len(counts)} of {PAIRS} pairs stay clear; motions last "
-        f"{spans.min():.1f}-{spans.max():.1f} s (median {np.median(spans):.2f} s)"
+        f'{len(counts)} of {PAIRS} pairs stay clear; motions last '
+        f'{spans.min():.1f}-{spans.max():.1f} s (median {np.median(spans):.2f} s)'
     )
     print(
-        f"checks per motion: {counts.min()}-{counts.max()}, median {p50:.0f} "
-        f"(5-95%: {p5:.0f}-{p95:.0f})"
+        f'checks per motion: {counts.min()}-{counts.max()}, median {p50:.0f} '
+        f'(5-95%: {p5:.0f}-{p95:.0f})'
     )
     print(
-        f"time per motion: median {1e3 * np.median(seconds):.1f} ms, "
-        f"max {1e3 * seconds.max():.1f} ms "
-        f"({1e6 * np.median(seconds / counts):.0f} us per check)"
+        f'time per motion: median {1e3 * np.median(seconds):.1f} ms, '
+        f'max {1e3 * seconds.max():.1f} ms '
+        f'({1e6 * np.median(seconds / counts):.0f} us per check)'
     )
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()

@@ -1,4 +1,6 @@
-"""Tests for the random orchard rows."""
+"""
+Tests for the random orchard rows.
+"""
 
 import numpy as np
 import pytest
@@ -18,7 +20,7 @@ from harvest.orchard import (
 SEEDS = range(8)
 
 
-@pytest.fixture(scope="module", params=SEEDS)
+@pytest.fixture(scope='module', params=SEEDS)
 def row(request):
     return generate_row(RowConfig(), seed=request.param)
 
@@ -113,12 +115,12 @@ def test_clusters_are_small_and_compact(row):
     for k in ids:
         members = row.apples[row.clusters == k]
         spread = np.ptp(members[:, [0, 2]], axis=0) if len(members) > 1 else np.zeros(2)
-        assert np.all(spread < 0.4), "apples of one cluster should hang close together"
+        assert np.all(spread < 0.4), 'apples of one cluster should hang close together'
 
 
 def test_a_row_that_cannot_hold_its_apples_raises():
     crowded = RowConfig(length=1.0, apples_per_m=400, fruit_band=(1.0, 1.15))
-    with pytest.raises(RuntimeError, match="too crowded"):
+    with pytest.raises(RuntimeError, match='too crowded'):
         generate_row(crowded, seed=0)
 
 
@@ -127,7 +129,7 @@ def test_a_row_that_cannot_hold_its_apples_raises():
 
 def test_wires_run_the_whole_row_at_the_configured_heights(row):
     cfg = row.config
-    wires = row.obstacles_of("wire")
+    wires = row.obstacles_of('wire')
     assert sorted(c.p0[2] for c in wires) == sorted(cfg.wire_heights)
     for c in wires:
         assert c.p0[0] == pytest.approx(cfg.x_range[0]) and c.p1[0] == pytest.approx(cfg.x_range[1])
@@ -137,7 +139,7 @@ def test_wires_run_the_whole_row_at_the_configured_heights(row):
 
 def test_trunks_stand_one_tree_spacing_apart_from_the_ground_up(row):
     cfg = row.config
-    trunks = row.obstacles_of("trunk")
+    trunks = row.obstacles_of('trunk')
     xs = np.array([c.p0[0] for c in trunks])
     gaps = np.diff(xs)
     assert np.all(np.abs(gaps - cfg.tree_spacing) <= 0.1 + 1e-12)
@@ -149,17 +151,17 @@ def test_trunks_stand_one_tree_spacing_apart_from_the_ground_up(row):
 
 def test_limbs_and_shoots_have_sizes_within_the_configured_ranges(row):
     cfg = row.config
-    for c in row.obstacles_of("limb"):
+    for c in row.obstacles_of('limb'):
         assert cfg.limb_radius[0] <= c.radius <= cfg.limb_radius[1]
         assert np.linalg.norm(c.p1 - c.p0) <= cfg.limb_length[1] + 0.1
-    for c in row.obstacles_of("shoot"):
+    for c in row.obstacles_of('shoot'):
         assert cfg.shoot_radius[0] <= c.radius <= cfg.shoot_radius[1]
         length = np.linalg.norm(c.p1 - c.p0)
         assert cfg.shoot_length[0] - 1e-9 <= length <= cfg.shoot_length[1] + 1e-9
 
 
 def test_shoots_grow_toward_the_aisle(row):
-    for c in row.obstacles_of("shoot"):
+    for c in row.obstacles_of('shoot'):
         assert c.p1[1] < c.p0[1]
 
 
@@ -179,6 +181,6 @@ def test_more_branches_in_denser_settings():
             ]
         )
 
-    for kind in ("limb", "shoot"):
+    for kind in ('limb', 'shoot'):
         assert mean_count(SPARSE, kind) < mean_count(TYPICAL, kind) < mean_count(DENSE, kind)
-    assert set(BRANCH_DENSITIES) == {"sparse", "typical", "dense"}
+    assert set(BRANCH_DENSITIES) == {'sparse', 'typical', 'dense'}

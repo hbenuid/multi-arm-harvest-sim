@@ -1,1 +1,3 @@
-"""Schedulers that decide which arm picks which apple, and when."""
+"""
+Schedulers that decide which arm picks which apple, and when.
+"""

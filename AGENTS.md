@@ -11,6 +11,7 @@ changes.
 uv sync                          # install (Python 3.12, pinned in .python-version)
 uv run pytest                    # all tests
 uv run ruff check . && uv run ruff format .
+uv run ty check                  # type check
 cd paper && latexmk              # build the paper -> paper/build/main.pdf
 ```
 
@@ -33,6 +34,11 @@ Rendering is headless: set `MUJOCO_GL=egl` (tests do this in `conftest.py`).
 
 - Prefer existing libraries (MuJoCo, ur-analytic-ik, TOPP-RA) over
   writing our own.
+- Match the style of the user's ME570 homework code: a docstring on every public
+  module, class and function, with the quotes on their own lines; single quotes;
+  optional arguments by keyword only. `ruff check`, `ruff format --check` and
+  `ty check` must pass; the ruff settings in `pyproject.toml` encode the homework's
+  pylint checks.
 - Thorough tests for every module. Anything that decides safety (IK frames,
   collision checks, arm-to-arm conflict checks) needs tests that would catch a
   silent error, since such a bug invalidates every result.

@@ -1,4 +1,5 @@
-"""Single-arm scheduler: pick the apple whose window closes soonest.
+"""
+Single-arm scheduler: pick the apple whose window closes soonest.
 
 Among the apples the camera has seen and the arm has not dealt with, keep those that still
 have a window long enough for a pull of the assumed length plus the retreat.
@@ -28,7 +29,9 @@ from harvest.windows import RowWindows, Window
 
 @dataclass(frozen=True)
 class Travel:
-    """Vehicle travel (m) during parts of a trip, at the current speed."""
+    """
+    Vehicle travel (m) during parts of a trip, at the current speed.
+    """
 
     reach: float  # from setting off to the cup landing on the apple, at the soonest
     approach: float  # the approach: the window must already be open when it starts
@@ -39,6 +42,11 @@ class Travel:
 
 @dataclass(frozen=True)
 class Candidate:
+    """
+    An apple an arm could pick next, in one window, with its soonest landing and
+    its deadline as vehicle positions.
+    """
+
     apple: int
     window: Window
     earliest_contact_x: float  # vehicle position where the cup can land, at the soonest
@@ -51,6 +59,7 @@ def rank_candidates(
     done: set[int],
     x_now: float,
     travel: Travel,
+    *,
     lookahead: float,
     max_apples: int = 3,
     preferred_branches: frozenset[int] = frozenset(),
@@ -58,7 +67,8 @@ def rank_candidates(
     last_chance: dict[int, float] | None = None,
     skip: Callable[[Window], bool] | None = None,
 ) -> list[Candidate]:
-    """Candidates to try, best first.
+    """
+    Candidates to try, best first.
 
     x_now      vehicle position when the arm is free to set off
     travel     vehicle travel during parts of a trip, at the current speed
@@ -116,16 +126,20 @@ def rank_candidates(
 
 
 def first_seen(windows: RowWindows, apple: int, lookahead: float) -> float:
-    """Vehicle position at which the front camera first sees the apple: `lookahead` before
-    any arm's first window on it opens."""
+    """
+    Vehicle position at which the front camera first sees the apple: `lookahead` before
+    any arm's first window on it opens.
+    """
     starts = [w.start for arm in windows.arms for w in windows.windows(apple, arm)]
-    return min(starts) - lookahead if starts else float("inf")
+    return min(starts) - lookahead if starts else float('inf')
 
 
 def last_chances(windows: RowWindows, arms, hold: float) -> dict[int, float]:
-    """For each apple, the last vehicle position at which a pull can start on any of
+    """
+    For each apple, the last vehicle position at which a pull can start on any of
     `arms` and still fit (a window's end, minus `hold`); apples none of them can reach
-    are left out."""
+    are left out.
+    """
     out: dict[int, float] = {}
     for apple in range(windows.n_apples):
         ends = [w.end - hold for arm in arms for w in windows.windows(apple, arm)]

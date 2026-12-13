@@ -1,9 +1,11 @@
-"""Shared test setup."""
+"""
+Shared test setup.
+"""
 
 import os
 
 # Headless rendering: EGL works on this machine without a display.
-os.environ.setdefault("MUJOCO_GL", "egl")
+os.environ.setdefault('MUJOCO_GL', 'egl')
 
 import pytest  # noqa: E402
 
@@ -11,20 +13,24 @@ from harvest.orchard import RowConfig, generate_row  # noqa: E402
 from harvest.scene import build_scene  # noqa: E402
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope='session')
 def row():
     return generate_row(RowConfig(), seed=1)
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope='session')
 def scene(row):
-    """Two arms beside a typical row."""
+    """
+    Two arms beside a typical row.
+    """
     return build_scene(row)
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope='session')
 def bare_scene():
-    """Two arms and the vehicle, no row."""
+    """
+    Two arms and the vehicle, no row.
+    """
     return build_scene(None)
 
 
@@ -32,9 +38,10 @@ def bare_scene():
 FACING_POINT = (0.0, -0.25, 1.75)
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope='session')
 def facing_cups(bare_scene):
-    """Joint angles that put the two arms' cups face to face along the row, `gap` apart.
+    """
+    Joint angles that put the two arms' cups face to face along the row, `gap` apart.
 
     Optional carried apples (radii r0, r1) sit on the cups, between them; the gap is then
     between whatever faces each other (lip or apple surface). Of the IK solutions, the
@@ -56,8 +63,8 @@ def facing_cups(bare_scene):
         s0 = safe_ik(alone[0], 0, 0.0, pick_pose(lip0, 0.0, -x))
         s1 = safe_ik(alone[1], 1, 0.0, pick_pose(lip1, 0.0, x))
         expect = {
-            "arm0/carried_apple" if r0 else "arm0/tool",
-            "arm1/carried_apple" if r1 else "arm1/tool",
+            'arm0/carried_apple' if r0 else 'arm0/tool',
+            'arm1/carried_apple' if r1 else 'arm1/tool',
         }
         gaps.set_carrying(0, r0)
         gaps.set_carrying(1, r1)
@@ -71,7 +78,7 @@ def facing_cups(bare_scene):
         finally:
             gaps.set_carrying(0, None)
             gaps.set_carrying(1, None)
-        raise AssertionError(f"test setup: no facing configuration for gap {gap}")
+        raise AssertionError(f'test setup: no facing configuration for gap {gap}')
 
     return make
 
@@ -88,14 +95,16 @@ def replay_times(run, dt=0.002):
 
 
 def smallest_arm_gap(run, dt=0.002):
-    """The smallest gap between the two arms over the run, apples at the cup included,
-    from a fresh arm-to-arm check at the true clearance."""
+    """
+    The smallest gap between the two arms over the run, apples at the cup included,
+    from a fresh arm-to-arm check at the true clearance.
+    """
     from harvest.collision import ArmGapChecker
 
     scene = run.scene
     gaps = ArmGapChecker(scene, strict=True, arms=run.arms)
     radii = scene.row.apple_radii
-    smallest = float("inf")
+    smallest = float('inf')
     for t in replay_times(run, dt):
         for arm in run.arms:
             apple = run.timelines[arm].carried(t)
@@ -105,8 +114,10 @@ def smallest_arm_gap(run, dt=0.002):
 
 
 def first_row_contact(run, arm, dt=0.002):
-    """The first (segment kind, time) at which the arm comes closer than the true
-    clearance to the moving row, or None."""
+    """
+    The first (segment kind, time) at which the arm comes closer than the true
+    clearance to the moving row, or None.
+    """
     import numpy as np
 
     from harvest.collision import CollisionChecker

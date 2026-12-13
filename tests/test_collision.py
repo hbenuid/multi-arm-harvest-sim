@@ -1,4 +1,5 @@
-"""Tests for collision checks.
+"""
+Tests for collision checks.
 
 A collision check that silently misses contacts invalidates every result, so the checker
 is compared against (1) hand-placed obstacles at exactly known gaps and (2) MuJoCo's
@@ -51,14 +52,16 @@ def cup_config(scene):
     pose = pick_pose(CUP_TIP, 0.0, STRAIGHT)
     checker = CollisionChecker(scene, obstacles=False, arms=[0])
     solutions = safe_ik(checker, 0, VEHICLE_X, pose)
-    assert solutions, "test setup: the cup pose should be reachable"
+    assert solutions, 'test setup: the cup pose should be reachable'
     return solutions[0].q
 
 
 def bar_across_the_cup(gap, radius=0.005):
-    """A thin vertical bar crossing the cup's axis, `gap` in front of the cup lip."""
+    """
+    A thin vertical bar crossing the cup's axis, `gap` in front of the cup lip.
+    """
     center = CUP_TIP + STRAIGHT * (gap + radius)
-    return Capsule(center - [0, 0, 0.2], center + [0, 0, 0.2], radius, "shoot")
+    return Capsule(center - [0, 0, 0.2], center + [0, 0, 0.2], radius, 'shoot')
 
 
 # ------------------------------------------------------------------ the clearance
@@ -68,7 +71,7 @@ PLANNING = HarvesterLayout().planning_clearance
 
 
 @pytest.mark.parametrize(
-    ("strict", "gap", "expected"),
+    ('strict', 'gap', 'expected'),
     [
         (True, CLEARANCE - 0.0005, True),
         (True, CLEARANCE + 0.0005, False),
@@ -94,7 +97,7 @@ def test_the_obstacle_blind_checker_ignores_the_row_but_not_the_vehicle():
     assert not blind.in_collision(VEHICLE_X, {0: q})
     deck_hit = np.array([0.0, 0.7, 0.0, 0.0, 0.0, 0.0])  # upper arm swung down into the deck
     names = {n for c in blind.contacts(VEHICLE_X, {0: deck_hit}) for n in (c.geom1, c.geom2)}
-    assert "deck" in names or "pedestal0" in names
+    assert 'deck' in names or 'pedestal0' in names
     # Switching obstacles off in one checker must not affect another.
     assert aware.in_collision(VEHICLE_X, {0: q})
 
@@ -127,8 +130,8 @@ def test_mujoco_adds_the_two_margins_of_a_pair():
         assert d.ncon == expected
 
 
-@pytest.mark.parametrize("radius", [0.035, 0.0425])
-@pytest.mark.parametrize(("gap", "expected"), [(-0.0005, True), (0.0005, False)])
+@pytest.mark.parametrize('radius', [0.035, 0.0425])
+@pytest.mark.parametrize(('gap', 'expected'), [(-0.0005, True), (0.0005, False)])
 def test_a_carried_apple_counts_only_when_its_real_surface_touches(radius, gap, expected):
     # A thin bar across the cup axis, `gap` beyond the far side of the carried apple.
     far_side = CUP_TIP + STRAIGHT * 2 * radius
@@ -136,7 +139,7 @@ def test_a_carried_apple_counts_only_when_its_real_surface_touches(radius, gap, 
         far_side + STRAIGHT * (gap + 0.003) - [0, 0, 0.2],
         far_side + STRAIGHT * (gap + 0.003) + [0, 0, 0.2],
         0.003,
-        "shoot",
+        'shoot',
     )
     scene = build_scene(row_with(bar), arms=[0])
     q = cup_config(scene)
@@ -155,7 +158,7 @@ def test_a_carried_apple_is_checked_only_while_carrying():
     assert not checker.in_collision(VEHICLE_X, {0: q})
     checker.set_carrying(0, True)
     contacts = checker.contacts(VEHICLE_X, {0: q})
-    assert any("carried_apple" in c.geom1 + c.geom2 for c in contacts)
+    assert any('carried_apple' in c.geom1 + c.geom2 for c in contacts)
     checker.set_carrying(0, False)
     assert not checker.in_collision(VEHICLE_X, {0: q})
 
@@ -170,7 +173,7 @@ def test_the_ground_is_an_obstacle():
     assert solutions
     for s in solutions:
         names = {n for c in checker.contacts(0.0, {0: s.q}) for n in (c.geom1, c.geom2)}
-        assert "ground" in names
+        assert 'ground' in names
 
 
 # ------------------------------------------------------------------ arms
@@ -185,7 +188,7 @@ def test_an_arm_hitting_itself_is_caught(bare_scene):
     assert solutions
     for s in solutions:
         contacts = checker.contacts(0.0, {0: s.q})
-        assert any(c.geom1.startswith("arm0/") and c.geom2.startswith("arm0/") for c in contacts)
+        assert any(c.geom1.startswith('arm0/') and c.geom2.startswith('arm0/') for c in contacts)
 
 
 def releases(scene, arm):
@@ -193,11 +196,13 @@ def releases(scene, arm):
 
 
 def cross_arm(contacts):
-    """Contacts between two different arms (geoms are named arm0/..., arm1/...)."""
+    """
+    Contacts between two different arms (geoms are named arm0/..., arm1/...).
+    """
     return [
         c
         for c in contacts
-        if c.geom1.startswith("arm") and c.geom2.startswith("arm") and c.geom1[:5] != c.geom2[:5]
+        if c.geom1.startswith('arm') and c.geom2.startswith('arm') and c.geom1[:5] != c.geom2[:5]
     ]
 
 
@@ -251,7 +256,7 @@ def test_release_configuration_reaches_the_arms_own_drop_point_elbow_up(bare_sce
         assert not checker.in_collision(0.0, {arm: q})
         pose = bare_scene.mount_pose(arm, 0.0) @ bare_scene.kinematics.fk(q)
         np.testing.assert_allclose(pose, bare_scene.release_pose(arm, 0.0), atol=1e-9)
-        elbow = checker.data.xpos[bare_scene.model.body(f"arm{arm}/forearm_link").id]
+        elbow = checker.data.xpos[bare_scene.model.body(f'arm{arm}/forearm_link').id]
         assert elbow[2] > bare_scene.layout.base_height + 0.3
 
 
@@ -259,8 +264,10 @@ def test_release_configuration_reaches_the_arms_own_drop_point_elbow_up(bare_sce
 
 
 def surface_points(model, data, g, n=24, pad=0.0):
-    """Points on the surface of a capsule, cylinder or sphere geom (radius grown by `pad`),
-    in the world."""
+    """
+    Points on the surface of a capsule, cylinder or sphere geom (radius grown by `pad`),
+    in the world.
+    """
     kind = int(model.geom_type[g])
     r = model.geom_size[g, 0] + pad
     h = 0.0 if kind == int(mujoco.mjtGeom.mjGEOM_SPHERE) else model.geom_size[g, 1]
@@ -340,7 +347,7 @@ def test_a_parked_arm_is_out_of_the_way_of_the_other_at_the_bin_or_parked(bare_s
 
 
 @pytest.mark.parametrize(
-    ("strict", "gap", "expected"),
+    ('strict', 'gap', 'expected'),
     [
         (True, CLEARANCE - 0.0005, True),
         (True, CLEARANCE + 0.0005, False),
@@ -362,9 +369,9 @@ def test_two_arms_count_exactly_when_closer_than_the_clearance(
     assert CollisionChecker(bare_scene).in_collision(0.0, q) is (gap < 0)
 
 
-@pytest.mark.parametrize("radius", [0.035, 0.0425])
+@pytest.mark.parametrize('radius', [0.035, 0.0425])
 @pytest.mark.parametrize(
-    ("gap", "expected"), [(CLEARANCE - 0.0005, True), (CLEARANCE + 0.0005, False)]
+    ('gap', 'expected'), [(CLEARANCE - 0.0005, True), (CLEARANCE + 0.0005, False)]
 )
 def test_a_carried_apple_keeps_the_clearance_from_the_other_arm(
     bare_scene, facing_cups, radius, gap, expected
@@ -373,7 +380,7 @@ def test_a_carried_apple_keeps_the_clearance_from_the_other_arm(
     q = facing_cups(gap, r0=radius)
     checker = ArmGapChecker(bare_scene, strict=True)
     checker.set_carrying(0, radius)
-    assert checker.closest(q)[1:] == ("arm0/carried_apple", "arm1/tool")
+    assert checker.closest(q)[1:] == ('arm0/carried_apple', 'arm1/tool')
     assert checker.in_conflict(q) is expected
     checker.set_carrying(0, None)  # without the apple the arms are far apart
     assert checker.gap(q) > 2 * radius
@@ -467,7 +474,8 @@ def test_safe_ik_returns_only_safe_exact_solutions(scene, row):
 
 
 def mujoco_skips(m, g1, g2):
-    """MuJoCo's own rule for pairs it never checks (filterparent, documented in the manual).
+    """
+    MuJoCo's own rule for pairs it never checks (filterparent, documented in the manual).
 
     Two geoms are skipped when their bodies are welded together (no joint between them), or
     when one welded body is the welded parent of the other, unless one of them is the world.
@@ -482,7 +490,8 @@ def mujoco_skips(m, g1, g2):
 
 
 def brute_force_gap(scene, checker, carrying=()):
-    """Smallest gap below the allowed one, from MuJoCo's pairwise distance function.
+    """
+    Smallest gap below the allowed one, from MuJoCo's pairwise distance function.
 
     Negative means unsafe. Every pair the checker should look at is measured on its own,
     with no broadphase or bounding boxes involved.
@@ -523,8 +532,8 @@ def test_pairs_mujoco_skips_beyond_joint_neighbours_never_change_their_gap(scene
         if (a in arm_geoms or b in arm_geoms) and mujoco_skips(m, a, b) and not neighbours(a, b)
     ]
     names = {(m.geom(a).name, m.geom(b).name) for a, b in extra}
-    assert ("arm0/shoulder1", "pedestal0") in names or ("pedestal0", "arm0/shoulder1") in names
-    assert any("tool" in a + b and "wrist_2" in a + b for a, b in names)
+    assert ('arm0/shoulder1', 'pedestal0') in names or ('pedestal0', 'arm0/shoulder1') in names
+    assert any('tool' in a + b and 'wrist_2' in a + b for a, b in names)
 
     rng = np.random.default_rng(3)
     data = mujoco.MjData(m)
@@ -540,7 +549,7 @@ def test_pairs_mujoco_skips_beyond_joint_neighbours_never_change_their_gap(scene
     np.testing.assert_allclose(gaps, np.broadcast_to(gaps[0], gaps.shape), atol=1e-6)
 
 
-@pytest.mark.parametrize("obstacles", [True, False])
+@pytest.mark.parametrize('obstacles', [True, False])
 def test_checker_agrees_with_pairwise_distances_near_the_wall(scene, row, obstacles):
     # Configurations reaching for real apples, so branches are close by.
     rng = np.random.default_rng(7)
@@ -584,7 +593,7 @@ def test_checker_agrees_with_pairwise_distances_for_random_two_arm_configuration
 # ------------------------------------------------------------------ checks without the row
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope='module')
 def long_row_scene():
     from harvest.orchard import generate_row
 
@@ -606,7 +615,7 @@ def test_the_scene_without_the_row_is_the_same_vehicle_and_arms(long_row_scene):
         np.testing.assert_array_equal(bare.arm_qadr[a], long_row_scene.arm_qadr[a])
 
 
-@pytest.mark.parametrize("strict", [False, True])
+@pytest.mark.parametrize('strict', [False, True])
 def test_a_check_without_the_row_answers_as_the_full_scene_ignoring_it(long_row_scene, strict):
     # Travel in the aisle is checked on the scene without the row; it must say exactly what
     # a full-scene checker with the row switched off says, carried apple or not.
@@ -632,7 +641,7 @@ def test_arm_to_arm_gaps_without_the_row_are_exact(long_row_scene, monkeypatch):
     np.testing.assert_array_equal(fast.apple_radii, long_row_scene.row.apple_radii)
     from harvest.scene import Scene
 
-    monkeypatch.setattr(Scene, "without_row", lambda self: self)  # the old way: full model
+    monkeypatch.setattr(Scene, 'without_row', lambda self: self)  # the old way: full model
     slow = ArmGapChecker(long_row_scene, strict=True)
     assert slow.scene.row is not None
     qs = _random_qs(600, 7).reshape(200, 3, 6)

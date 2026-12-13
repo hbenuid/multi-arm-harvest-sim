@@ -1,4 +1,5 @@
-"""Render a picture of the scene: a random row, with arm 0 reaching for an apple.
+"""
+Render a picture of the scene: a random row, with arm 0 reaching for an apple.
 
     uv run python scripts/render_scene.py                 # -> results/scene.png
     uv run python scripts/render_scene.py --seed 4 --branches dense --out /tmp/x.png
@@ -12,7 +13,7 @@ The other arms wait over the bin; arm 0 (the front arm) holds its cup on the fir
 import argparse
 import os
 
-os.environ.setdefault("MUJOCO_GL", "egl")
+os.environ.setdefault('MUJOCO_GL', 'egl')
 
 import imageio.v3 as iio  # noqa: E402
 import mujoco  # noqa: E402
@@ -26,11 +27,14 @@ from harvest.scene import HarvesterLayout, build_scene  # noqa: E402
 
 
 def main():
+    """
+    Render the scene with the front arm on an apple and save the picture.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--seed", type=int, default=1)
-    parser.add_argument("--branches", choices=sorted(BRANCH_DENSITIES), default="typical")
-    parser.add_argument("--arms", type=int, default=2, help="arms on the vehicle")
-    parser.add_argument("--out", default=str(RESULTS_DIR / "scene.png"))
+    parser.add_argument('--seed', type=int, default=1)
+    parser.add_argument('--branches', choices=sorted(BRANCH_DENSITIES), default='typical')
+    parser.add_argument('--arms', type=int, default=2, help='arms on the vehicle')
+    parser.add_argument('--out', default=str(RESULTS_DIR / 'scene.png'))
     args = parser.parse_args()
 
     row = generate_row(RowConfig(branches=BRANCH_DENSITIES[args.branches]), seed=args.seed)
@@ -50,20 +54,20 @@ def main():
             q[0] = solutions[0].q
             break
     else:
-        raise SystemExit("no apple in this row is reachable straight on")
+        raise SystemExit('no apple in this row is reachable straight on')
 
     data = mujoco.MjData(scene.model)
     data.qpos[:] = scene.qpos(vehicle_x, q)
     mujoco.mj_forward(scene.model, data)
     with mujoco.Renderer(scene.model, 540, 960) as renderer:
         frames = []
-        for camera in ("chase", "overview"):
+        for camera in ('chase', 'overview'):
             renderer.update_scene(data, camera=scene.camera[camera])
             frames.append(renderer.render())
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     iio.imwrite(args.out, np.concatenate(frames, axis=1))
-    print(f"apple {i} at x = {row.apples[i, 0]:.2f} m; wrote {args.out}")
+    print(f'apple {i} at x = {row.apples[i, 0]:.2f} m; wrote {args.out}')
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()

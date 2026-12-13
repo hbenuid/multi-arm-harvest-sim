@@ -1,1 +1,3 @@
-"""Coordinating overlapping robot arms on a moving apple harvester."""
+"""
+Coordinating overlapping robot arms on a moving apple harvester.
+"""

@@ -1,4 +1,6 @@
-"""Tests for timing, cup tracking, timed collision replays and transit planning."""
+"""
+Tests for timing, cup tracking, timed collision replays and transit planning.
+"""
 
 import numpy as np
 import pytest
@@ -36,7 +38,7 @@ def row_with(*capsules):
     return Row(RowConfig(), -1, tuple(capsules), np.zeros((0, 3)), np.zeros(0), np.zeros(0, int))
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope='module')
 def bare():
     return build_scene(row_with(), arms=[0])
 
@@ -60,7 +62,7 @@ def test_timed_path_starts_and_ends_exactly_and_at_rest():
     assert np.max(np.abs(v[0])) < 0.05 and np.max(np.abs(v[-1])) < 0.05
 
 
-@pytest.mark.parametrize("scale", [1.0, 0.5])
+@pytest.mark.parametrize('scale', [1.0, 0.5])
 def test_timed_path_respects_joint_speed_and_acceleration(scale):
     limits = MotionLimits(scale=scale)
     traj = time_path(PATH, limits)
@@ -70,7 +72,7 @@ def test_timed_path_respects_joint_speed_and_acceleration(scale):
     assert within_limits(traj.t, traj.q, limits)
 
 
-@pytest.mark.parametrize("seed", range(10))
+@pytest.mark.parametrize('seed', range(10))
 def test_random_timed_paths_stay_within_the_acceleration_limit(seed):
     rng = np.random.default_rng(seed)
     path = [rng.uniform(-2, 2, 6) for _ in range(rng.integers(2, 6))]
@@ -102,20 +104,20 @@ def test_stretch_slows_down_but_never_speeds_up():
 
 
 def test_quintic_meets_its_boundary_conditions():
-    p0, v0, p1, v1, T = [0, 1, 2], [0.1, 0, 0], [0.3, 0.8, 2.2], [0, 0, 0.2], 0.7
-    f = quintic(p0, v0, p1, v1, T)
+    p0, v0, p1, v1, t_end = [0, 1, 2], [0.1, 0, 0], [0.3, 0.8, 2.2], [0, 0, 0.2], 0.7
+    f = quintic(p0, v0, p1, v1, t_end)
     h = 1e-5
     np.testing.assert_allclose(f(0), p0, atol=1e-12)
-    np.testing.assert_allclose(f(T), p1, atol=1e-12)
+    np.testing.assert_allclose(f(t_end), p1, atol=1e-12)
     np.testing.assert_allclose((f(h) - f(0)) / h, v0, atol=1e-4)
-    np.testing.assert_allclose((f(T) - f(T - h)) / h, v1, atol=1e-4)
+    np.testing.assert_allclose((f(t_end) - f(t_end - h)) / h, v1, atol=1e-4)
     acc0 = (f(2 * h) - 2 * f(h) + f(0)) / h**2
-    acc1 = (f(T) - 2 * f(T - h) + f(T - 2 * h)) / h**2
+    acc1 = (f(t_end) - 2 * f(t_end - h) + f(t_end - 2 * h)) / h**2
     np.testing.assert_allclose(acc0, 0, atol=1e-3)
     np.testing.assert_allclose(acc1, 0, atol=1e-3)
 
 
-@pytest.mark.parametrize("speed", [0.02, 0.1])
+@pytest.mark.parametrize('speed', [0.02, 0.1])
 def test_approach_and_retreat_follow_the_same_straight_line(speed):
     standoff, contact = np.array([0.3, -0.2, 1.4]), np.array([0.35, -0.08, 1.45])
     approach, start = approach_path(standoff, contact, speed, 0.3, 0.6)
@@ -149,13 +151,23 @@ def test_tracking_keeps_the_cup_exactly_on_its_world_path_while_the_vehicle_move
 
     start = bare.kinematics.ik(bare.to_mount(0, vehicle_x(0), contact))
     branch = start[0].branch
-    traj = track_cup(bare, 0, branch, lambda t: contact, 0.0, 2.0, vehicle_x, start[0].q, LIMITS)
+    traj = track_cup(
+        bare,
+        0,
+        branch,
+        lambda t: contact,
+        0.0,
+        t1=2.0,
+        vehicle_x=vehicle_x,
+        q_start=start[0].q,
+        limits=LIMITS,
+    )
     assert traj is not None
     for t, q in zip(traj.t, traj.q, strict=True):
         cup = bare.mount_pose(0, vehicle_x(t)) @ bare.kinematics.fk(q)
         np.testing.assert_allclose(cup, contact, atol=1e-8)
         assert branch_of(q) == branch
-    assert np.max(np.abs(np.diff(traj.q, axis=0))) < 0.01, "joints move smoothly"
+    assert np.max(np.abs(np.diff(traj.q, axis=0))) < 0.01, 'joints move smoothly'
 
 
 def test_tracking_gives_up_when_the_branch_runs_out_of_reach(bare):
@@ -166,7 +178,15 @@ def test_tracking_gives_up_when_the_branch_runs_out_of_reach(bare):
         return 3.0 * t
 
     traj = track_cup(
-        bare, 0, start[0].branch, lambda t: contact, 0, 1, vehicle_x, start[0].q, LIMITS
+        bare,
+        0,
+        start[0].branch,
+        lambda t: contact,
+        0,
+        t1=1,
+        vehicle_x=vehicle_x,
+        q_start=start[0].q,
+        limits=LIMITS,
     )
     assert traj is None
 
@@ -183,7 +203,9 @@ def test_within_limits_rejects_motion_that_is_too_fast():
 
 
 def sweep(bare_scene):
-    """The first joint swings 1 rad while the vehicle stands still: the arm sweeps sideways."""
+    """
+    The first joint swings 1 rad while the vehicle stands still: the arm sweeps sideways.
+    """
     q0 = release_configuration(CollisionChecker(bare_scene, arms=[0]), 0)
     q1 = q0 + np.array([1.0, 0, 0, 0, 0, 0])
     return time_path([q0, q1], LIMITS), q0
@@ -194,7 +216,7 @@ def test_a_timed_replay_finds_a_bar_in_the_way_and_only_then(bare):
     # Put a thin bar where the cup is halfway through the sweep.
     mid = traj((traj.start + traj.end) / 2)
     cup = bare.mount_pose(0, 0.0) @ bare.kinematics.fk(mid)
-    bar = Capsule(cup[:3, 3] - [0, 0, 0.3], cup[:3, 3] + [0, 0, 0.3], 0.003, "shoot")
+    bar = Capsule(cup[:3, 3] - [0, 0, 0.3], cup[:3, 3] + [0, 0, 0.3], 0.003, 'shoot')
     blocked = build_scene(row_with(bar), arms=[0])
     hit = first_collision(CollisionChecker(blocked, arms=[0]), 0, traj, lambda t: 0.0)
     assert hit is not None and traj.start < hit < traj.end
@@ -248,7 +270,7 @@ def test_the_snapshot_fallback_plans_around_the_row(bare):
     q1 = traj.q[-1]
     mid = traj((traj.start + traj.end) / 2)
     cup = bare.mount_pose(0, 0.0) @ bare.kinematics.fk(mid)
-    bar = Capsule(cup[:3, 3] - [0, 0, 0.15], cup[:3, 3] + [0, 0, 0.15], 0.01, "limb")
+    bar = Capsule(cup[:3, 3] - [0, 0, 0.15], cup[:3, 3] + [0, 0, 0.15], 0.01, 'limb')
     scene = build_scene(row_with(bar), arms=[0])
     planner = TransitPlanner(scene, 0)
     checker = CollisionChecker(scene, arms=[0])
@@ -284,12 +306,12 @@ def test_a_slowed_approach_still_starts_inside_the_window(monkeypatch):
     usual = settings.approach_time + settings.sync_time
     real = trips.track_cup
 
-    def too_fast_at_usual_speed(scene, arm, branch, cup_pose, t0, t1, *args, **kwargs):
+    def too_fast_at_usual_speed(scene, arm, branch, cup_pose, t0, *, t1, **kwargs):
         if abs((t1 - t0) - usual) < 1e-9:
             return None
-        return real(scene, arm, branch, cup_pose, t0, t1, *args, **kwargs)
+        return real(scene, arm, branch, cup_pose, t0, t1=t1, **kwargs)
 
-    monkeypatch.setattr(trips, "track_cup", too_fast_at_usual_speed)
+    monkeypatch.setattr(trips, 'track_cup', too_fast_at_usual_speed)
     t_contact_min = (window.start + speed * settings.approach_time + 0.005 - x0) / speed
     q_start = release_configuration(CollisionChecker(scene, arms=[arm]), arm)
     out = trips.plan_outbound(
@@ -298,15 +320,15 @@ def test_a_slowed_approach_still_starts_inside_the_window(monkeypatch):
         CollisionChecker(scene, arms=[arm]),
         apple,
         window.direction,
-        window.branch,
-        q_start,
-        0.0,
-        t_contact_min,
-        vx,
-        speed,
-        windows.settings.standoff,
-        settings,
-        np.random.default_rng(0),
+        branch=window.branch,
+        q_start=q_start,
+        t_ready=0.0,
+        t_contact_min=t_contact_min,
+        vehicle_x=vx,
+        speed=speed,
+        standoff=windows.settings.standoff,
+        settings=settings,
+        rng=np.random.default_rng(0),
     )
     assert out is not None
     slower = 0.5 * settings.approach_time  # the first slow-down is 1.5x
@@ -343,15 +365,15 @@ def test_a_departure_a_fraction_of_a_microsecond_after_ready_still_joins_up():
             CollisionChecker(scene, arms=[arm]),
             apple,
             window.direction,
-            window.branch,
-            q_start,
-            t_ready,
-            t_contact_min,
-            vx,
-            speed,
-            windows.settings.standoff,
-            settings,
-            np.random.default_rng(0),
+            branch=window.branch,
+            q_start=q_start,
+            t_ready=t_ready,
+            t_contact_min=t_contact_min,
+            vehicle_x=vx,
+            speed=speed,
+            standoff=windows.settings.standoff,
+            settings=settings,
+            rng=np.random.default_rng(0),
         )
 
     first = outbound(0.0)
@@ -363,5 +385,5 @@ def test_a_departure_a_fraction_of_a_microsecond_after_ready_still_joins_up():
         timeline = Timeline(arm, q_start, depart - gap)
         for traj in (out.wait, out.transit, out.approach):
             if traj is not None:
-                timeline.append(trips.Segment("x", traj))
+                timeline.append(trips.Segment('x', traj))
         assert abs(timeline.end - out.approach.end) < TIME_TOLERANCE

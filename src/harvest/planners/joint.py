@@ -1,4 +1,5 @@
-"""Joint schedule: choose the next trip of every free arm at once (decided 2026-11-30).
+"""
+Joint schedule: choose the next trip of every free arm at once (decided 2026-11-30).
 
 Taking turns lets each arm, when it comes free, take the most urgent apple for itself and
 only then look at whether that clashes with its neighbours; the arms end up waiting for
@@ -26,7 +27,9 @@ from harvest.coordination import Timeline
 
 @dataclass(frozen=True)
 class Option:
-    """One thing an arm could do next: a new trip, the trip it has, or nothing new."""
+    """
+    One thing an arm could do next: a new trip, the trip it has, or nothing new.
+    """
 
     arm: int
     timeline: Timeline  # the arm's commitments with this option
@@ -37,13 +40,17 @@ class Option:
 
     @property
     def trip(self) -> bool:
+        """
+        Whether this option gives the arm a trip.
+        """
         return self.apple is not None
 
 
 def best_combination(
     options: dict[int, list[Option]], clear: Callable[[Option, Option], bool]
 ) -> dict[int, Option]:
-    """One option per arm: no apple twice, every pair clear, the most trips, then the
+    """
+    One option per arm: no apple twice, every pair clear, the most trips, then the
     earliest landings in sum (ties: the first such combination in the order given).
 
     clear(a, b) says whether two arms' options stay clear of each other; it is asked at
@@ -69,5 +76,5 @@ def best_combination(
         if all(pair_clear(x, y) for x, y in itertools.combinations(combo, 2)):
             best, best_score = combo, score
     if best is None:
-        raise ValueError("no combination of options is clear (doing nothing new should be)")
+        raise ValueError('no combination of options is clear (doing nothing new should be)')
     return dict(zip(arms, best, strict=True))

@@ -1,5 +1,7 @@
-"""Tests for our TOPP-RA specialized to box limits (topp.py), with the toppra library as
-the reference: the same fastest timing, within the joint limits, from rest to rest."""
+"""
+Tests for our TOPP-RA specialized to box limits (topp.py), with the toppra library as
+the reference: the same fastest timing, within the joint limits, from rest to rest.
+"""
 
 import numpy as np
 import pytest
@@ -11,7 +13,7 @@ from scipy.interpolate import CubicSpline
 from harvest import topp
 from harvest.trips import ACCELERATION_SAFETY, MotionLimits, _densify, time_path
 
-ta.setup_logging("WARNING")
+ta.setup_logging('WARNING')
 LIMITS = MotionLimits()
 
 
@@ -32,7 +34,7 @@ def toppra_duration(path, limits):
             ta_constraint.JointAccelerationConstraint(np.column_stack([-amax, amax])),
         ],
         ta.SplineInterpolator(s, q),
-        parametrizer="ParametrizeConstAccel",
+        parametrizer='ParametrizeConstAccel',
         gridpoints=grid,
     )
     return instance.compute_trajectory().duration
@@ -49,14 +51,16 @@ def random_paths(seed, n):
 
 
 def measured(traj):
-    """Velocity and acceleration from the trajectory's own samples (every 4 ms, straight
-    lines between them: measuring finer would see each corner as a spike)."""
+    """
+    Velocity and acceleration from the trajectory's own samples (every 4 ms, straight
+    lines between them: measuring finer would see each corner as a spike).
+    """
     dt = np.diff(traj.t)
     v = np.diff(traj.q, axis=0) / dt[:, None]
     return v, np.diff(v, axis=0) / (0.5 * (dt[1:] + dt[:-1]))[:, None]
 
 
-@pytest.mark.parametrize("scale", [1.0, 0.5])
+@pytest.mark.parametrize('scale', [1.0, 0.5])
 def test_the_timing_is_toppras(scale):
     limits = MotionLimits(scale=scale)
     for path in random_paths(1, 40):
@@ -65,7 +69,7 @@ def test_the_timing_is_toppras(scale):
         assert ours == pytest.approx(ref, rel=2e-3, abs=0.005)  # within a 4 ms sample
 
 
-@pytest.mark.parametrize("scale", [1.0, 0.5])
+@pytest.mark.parametrize('scale', [1.0, 0.5])
 def test_timed_paths_keep_the_true_limits_from_rest_to_rest(scale):
     limits = MotionLimits(scale=scale)
     for path in random_paths(2, 40):
@@ -81,16 +85,16 @@ def test_timed_paths_keep_the_true_limits_from_rest_to_rest(scale):
 def test_every_stage_keeps_some_acceleration_at_its_fastest_allowed_speed():
     for path in random_paths(3, 20):
         q, s, grid = spline_and_grid(path)
-        spline = CubicSpline(s, q, bc_type="not-a-knot")
+        spline = CubicSpline(s, q, bc_type='not-a-knot')
         qd, qdd = spline(grid, 1), spline(grid, 2)
         d = np.diff(grid)
         amax = ACCELERATION_SAFETY * LIMITS.amax
-        aL, aU, b, cap = topp.stage_rows(qd, qdd, d, amax)
-        with np.errstate(divide="ignore"):  # joints that do not move: no speed limit
+        a_lower, a_upper, b, cap = topp.stage_rows(qd, qdd, d, amax)
+        with np.errstate(divide='ignore'):  # joints that do not move: no speed limit
             xv = np.min((LIMITS.vmax[None, :] / np.abs(qd)) ** 2, axis=1)
-        xmax = topp.largest_x(aL, aU, b, cap, xv, d)
-        lower = (aL + b * xmax[:, None]).max(axis=1)
-        upper = (aU + b * xmax[:, None]).min(axis=1)
+        xmax = topp.largest_x(a_lower, a_upper, b, cap, xv, d=d)
+        lower = (a_lower + b * xmax[:, None]).max(axis=1)
+        upper = (a_upper + b * xmax[:, None]).min(axis=1)
         assert np.all(lower <= upper + 1e-6 * np.maximum(1.0, np.abs(upper)))
         # and the joint accelerations that u allows there are within the limit
         x, u = topp.time_spline(spline, grid, LIMITS.vmax, amax)
@@ -105,7 +109,7 @@ def test_a_path_with_no_length_is_held_and_a_stuck_one_is_refused():
     q = np.zeros(6)
     traj = time_path([q, q], LIMITS)
     assert traj.duration > 0 and np.all(traj.q == 0)
-    with pytest.raises(RuntimeError, match="no timing"):
+    with pytest.raises(RuntimeError, match='no timing'):
         still = np.zeros(5)  # zero speed everywhere: never gets going
         flat = lambda s: np.zeros((np.size(s), 6))  # noqa: E731
         topp.sample(flat, np.linspace(0, 1, 5), still, still[1:], 0.004)

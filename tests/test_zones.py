@@ -1,5 +1,7 @@
-"""Tests for the arms' reach, the shared strip, fixed zones and the strip lock, and
-end-to-end runs of the three zone baselines (fixed zones, interlock, wait outside)."""
+"""
+Tests for the arms' reach, the shared strip, fixed zones and the strip lock, and
+end-to-end runs of the three zone baselines (fixed zones, interlock, wait outside).
+"""
 
 import numpy as np
 import pytest
@@ -26,7 +28,7 @@ CLEARANCE = LAYOUT.clearance
 SETTINGS = RunSettings(speed=0.03, seed=4)
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope='module')
 def strip_scene():
     return build_scene(None)
 
@@ -48,19 +50,23 @@ def test_the_reach_is_mirrored_between_the_arms_and_the_strip_is_around_the_midd
 
 
 def any_mode(test, apple_x_in_vehicle):
-    """Does the arm have a pick mode for an apple at x = 0 that sits at this position in the
-    vehicle frame?"""
+    """
+    Does the arm have a pick mode for an apple at x = 0 that sits at this position in the
+    vehicle frame?
+    """
     x = -apple_x_in_vehicle
     return any(test.ok(x, d, b, True) for d in range(5) for b in test.states(x, d))
 
 
-@pytest.mark.parametrize("height", [0.9, 1.5, 2.1])
+@pytest.mark.parametrize('height', [0.9, 1.5, 2.1])
 def test_the_reach_matches_the_pick_test_itself(height):
     # An independent look with the windows' own mode test: just inside an arm's range at
     # this height it has a mode; 3 cm outside it has none.
     r = reach(LAYOUT)
     k = list(r.heights).index(height)
-    row = Row(RowConfig(), -1, (), np.array([[0.0, APPLE_DEPTH, height]]), np.array([0.04]), [0])
+    row = Row(
+        RowConfig(), -1, (), np.array([[0.0, APPLE_DEPTH, height]]), np.array([0.04]), np.array([0])
+    )
     scene = build_scene(row)
     settings = compute_windows(scene, apples=[]).settings
     for arm in (0, 1):
@@ -73,7 +79,7 @@ def test_the_reach_matches_the_pick_test_itself(height):
 # ------------------------------------------------------------------ fixed zones
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope='module')
 def row_setup():
     scene = build_scene(generate_row(RowConfig(length=0.6), seed=4))
     return scene, compute_windows(scene)
@@ -92,7 +98,7 @@ def test_fixed_zones_cut_each_arms_windows_at_the_midpoint(row_setup):
             and o.start <= w.start
             and w.end <= o.end
         ]
-        assert original, "a clipped window lies inside an original one"
+        assert original, 'a clipped window lies inside an original one'
         for x in np.linspace(w.start, w.end, 5):
             if w.arm == 0:
                 assert a - x >= mid - 1e-9  # the apple is in front of the midpoint
@@ -114,7 +120,7 @@ def cup_at(scene, arm, point, direction=(0.0, 1.0, 0.0)):
     from harvest.kinematics import pick_pose
 
     sols = safe_ik(CollisionChecker(scene, arms=[arm]), arm, 0.0, pick_pose(point, 0.0, direction))
-    assert sols, f"test setup: arm {arm} reaches {point}"
+    assert sols, f'test setup: arm {arm} reaches {point}'
     return sols[0].q
 
 
@@ -140,9 +146,9 @@ def test_holds_are_padded_and_ignore_waiting(strip_scene):
     q_in = cup_at(strip_scene, 0, [0.0, -0.2, 1.6])
     q_out = cup_at(strip_scene, 0, [lock.hi + 0.25, -0.2, 1.6])
     segments = [
-        Segment("in", JointTrajectory.hold(q_in, 2.0, 3.0)),
-        Segment("wait", JointTrajectory.hold(q_in, 3.0, 9.0)),  # waiting never counts
-        Segment("out", JointTrajectory.hold(q_out, 9.0, 10.0)),
+        Segment('in', JointTrajectory.hold(q_in, 2.0, 3.0)),
+        Segment('wait', JointTrajectory.hold(q_in, 3.0, 9.0)),  # waiting never counts
+        Segment('out', JointTrajectory.hold(q_out, 9.0, 10.0)),
     ]
     (lo, hi), *rest = lock.held(0, segments)[0]
     assert not rest
@@ -157,13 +163,13 @@ def test_a_trip_into_a_held_strip_conflicts_until_the_hold_ends(strip_scene):
     q1_out = cup_at(strip_scene, 1, [lock.lo - 0.25, -0.2, 1.6])
     res = Reservations(
         strip_scene,
-        {0: Timeline(0, q0_in, 0.0, [hold("pull", q0_in, 0.0, 4.0)]), 1: Timeline(1, q1_out, 0.0)},
+        {0: Timeline(0, q0_in, 0.0, [hold('pull', q0_in, 0.0, 4.0)]), 1: Timeline(1, q1_out, 0.0)},
     )
-    entering = [hold("in", q1_in, 0.0, 1.0)]
+    entering = [hold('in', q1_in, 0.0, 1.0)]
     assert lock.conflict(1, entering, res) == pytest.approx(4.0 + lock.pad, abs=lock.dt + 1e-9)
-    later = [hold("wait", q1_out, 0.0, 6.0), hold("in", q1_in, 6.0, 7.0)]
+    later = [hold('wait', q1_out, 0.0, 6.0), hold('in', q1_in, 6.0, 7.0)]
     assert lock.conflict(1, later, res) is None
-    outside = [hold("out", q1_out, 0.0, 5.0)]
+    outside = [hold('out', q1_out, 0.0, 5.0)]
     assert lock.conflict(1, outside, res) is None
 
 
@@ -182,7 +188,7 @@ def test_the_edge_waiting_poses_are_outside_the_strip_and_out_of_the_rows_reach(
 # ------------------------------------------------------------------ the baselines, end to end
 
 
-@pytest.fixture(scope="module", params=["fixed zones", "interlock", "wait outside"])
+@pytest.fixture(scope='module', params=['fixed zones', 'interlock', 'wait outside'])
 def run(request, row_setup):
     scene, windows = row_setup
     settings = RunSettings(speed=SETTINGS.speed, seed=SETTINGS.seed, method=request.param)
@@ -192,7 +198,7 @@ def run(request, row_setup):
 def test_every_baseline_picks_with_both_arms_and_stays_safe(run):
     method, result = run
     s = result.summary(arm_gap=False)
-    assert s["picked by arm 0"] > 0 and s["picked by arm 1"] > 0
+    assert s['picked by arm 0'] > 0 and s['picked by arm 1'] > 0
     assert smallest_arm_gap(result) >= CLEARANCE - MAX_DIP
     for arm in (0, 1):
         assert joins_up(result, arm)
@@ -201,8 +207,8 @@ def test_every_baseline_picks_with_both_arms_and_stays_safe(run):
 
 def test_fixed_zones_keep_each_arm_on_its_side_of_the_midpoint(run):
     method, result = run
-    if method != "fixed zones":
-        pytest.skip("fixed zones only")
+    if method != 'fixed zones':
+        pytest.skip('fixed zones only')
     mid = zone_boundaries(result.scene.layout)[0]
     for p in result.picks:
         a = result.scene.row.apples[p.apple][0]
@@ -213,8 +219,8 @@ def test_fixed_zones_keep_each_arm_on_its_side_of_the_midpoint(run):
 
 def test_with_a_strip_lock_the_two_cups_are_never_in_the_strip_together(run):
     method, result = run
-    if method == "fixed zones":
-        pytest.skip("strip lock only")
+    if method == 'fixed zones':
+        pytest.skip('strip lock only')
     lock = StripLock.for_scene(result.scene)
     ts = np.arange(0.0, result.end_time, 0.01)
     inside = {
@@ -227,26 +233,26 @@ def test_with_a_strip_lock_the_two_cups_are_never_in_the_strip_together(run):
     for k in range(1, len(ts)):
         for arm in (0, 1):
             if inside[arm][k] and not inside[arm][k - 1]:
-                switches.append((ts[k], arm, "in"))
+                switches.append((ts[k], arm, 'in'))
             if inside[arm][k - 1] and not inside[arm][k]:
-                switches.append((ts[k - 1], arm, "out"))
+                switches.append((ts[k - 1], arm, 'out'))
     switches.sort()
     for (t_a, arm_a, what_a), (t_b, arm_b, what_b) in zip(switches, switches[1:], strict=False):
-        if what_a == "out" and what_b == "in" and arm_a != arm_b:
+        if what_a == 'out' and what_b == 'in' and arm_a != arm_b:
             assert t_b - t_a >= 2 * lock.pad - 3 * lock.dt
 
 
 def test_wait_outside_waits_at_the_edge_out_of_the_rows_reach(run):
     method, result = run
-    if method != "wait outside":
-        pytest.skip("wait outside only")
+    if method != 'wait outside':
+        pytest.skip('wait outside only')
     edges = [
-        s for arm in (0, 1) for s in result.timelines[arm].segments if s.kind == "wait at edge"
+        s for arm in (0, 1) for s in result.timelines[arm].segments if s.kind == 'wait at edge'
     ]
-    assert edges, "on this row some trip waits at the edge"
+    assert edges, 'on this row some trip waits at the edge'
     limit = idle_limit_y(result.scene)
     for arm in (0, 1):
         checker = CollisionChecker(result.scene, arms=[arm])
         for s in result.timelines[arm].segments:
-            if s.kind == "wait at edge":
+            if s.kind == 'wait at edge':
                 assert wall_side_extent(checker, arm, s.traj.q[0]) <= limit
