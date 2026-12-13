@@ -1,4 +1,5 @@
-"""Take turns: each arm plans whole trips around the other arms' commitments.
+"""
+Take turns: each arm plans whole trips around the other arms' commitments.
 
 One decision for one arm (docs/plan.md, decided 2026-11-29):
 
@@ -48,7 +49,9 @@ from harvest.windows import Window
 
 @dataclass
 class ArmKit:
-    """One arm's planning tools."""
+    """
+    One arm's planning tools.
+    """
 
     arm: int
     planner: TransitPlanner
@@ -68,7 +71,9 @@ class ArmKit:
 
 @dataclass(frozen=True)
 class TripTiming:
-    """What a trip needs to know about time and the vehicle."""
+    """
+    What a trip needs to know about time and the vehicle.
+    """
 
     vehicle_x: Callable[[float], float]
     t_at: Callable[[float], float]
@@ -82,6 +87,10 @@ class TripTiming:
 
 @dataclass
 class TripPlan:
+    """
+    A planned trip: its timed segments and the times that matter for it.
+    """
+
     arm: int
     apple: int
     window: Window
@@ -96,16 +105,25 @@ class TripPlan:
 
     @property
     def depart(self) -> float:
-        """When the arm sets off (the end of any waiting first)."""
-        return next(s.traj.start for s in self.segments if s.kind != "wait")
+        """
+        When the arm sets off (the end of any waiting first).
+        """
+        return next(s.traj.start for s in self.segments if s.kind != 'wait')
 
     @property
     def back_start(self) -> float:
-        return next((s.traj.start for s in self.segments if s.kind == "retreat"), np.inf)
+        """
+        When the arm starts backing off the apple.
+        """
+        return next((s.traj.start for s in self.segments if s.kind == 'retreat'), np.inf)
 
 
 @dataclass
 class Decision:
+    """
+    The trip an arm chose, if any, and what happened while choosing it.
+    """
+
     plan: TripPlan | None
     tried: int = 0  # trips planned (including replans after a delay)
     clashed: bool = False  # some trip could not be made clear of the other arms
@@ -128,7 +146,8 @@ def way_back(
     trip: TripSettings,
     rng,
 ) -> list[Segment] | None:
-    """Retreat, transit back and release, leaving the apple at t_leave.
+    """
+    Retreat, transit back and release, leaving the apple at t_leave.
 
     The release posture is aimed at in its joint-angle copy nearest the arm's posture on
     the apple, so the way back is the short way round.
@@ -157,9 +176,9 @@ def way_back(
     t_release = back.transit.end
     t_done = t_release + timing.release_time
     segments = [
-        Segment("retreat", back.retreat, apple, carrying),
-        Segment("transit back", back.transit, apple, carrying),
-        Segment("release", JointTrajectory.hold(q_release, t_release, t_done), apple),
+        Segment('retreat', back.retreat, apple, carrying),
+        Segment('transit back', back.transit, apple, carrying),
+        Segment('release', JointTrajectory.hold(q_release, t_release, t_done), apple),
     ]
     park = park_move(kit, q_release, t_done, trip) if kit.park_after_trips else None
     if park is not None:
@@ -168,7 +187,8 @@ def way_back(
 
 
 def park_move(kit: ArmKit, q_from, t0: float, trip: TripSettings) -> Segment | None:
-    """From over the bin to the arm's parking spot, out of the other arms' way.
+    """
+    From over the bin to the arm's parking spot, out of the other arms' way.
 
     Every trip ends with this move, so other arms never plan around an arm waiting over
     the bin; when the arm's next trip is ready in time, it is dropped and the arm goes
@@ -204,7 +224,7 @@ def park_move(kit: ArmKit, q_from, t0: float, trip: TripSettings) -> Segment | N
     path = kit.park_paths[key]
     if path is None:
         return None
-    return Segment("park", time_path(path, trip.limits, t0))
+    return Segment('park', time_path(path, trip.limits, t0))
 
 
 def plan_trip(
@@ -221,7 +241,8 @@ def plan_trip(
     rng,
     reject=None,
 ) -> TripPlan | None:
-    """A whole trip in one mode, from the arm's current end (t_end, at q_start), setting
+    """
+    A whole trip in one mode, from the arm's current end (t_end, at q_start), setting
     off no earlier than t_ready and landing no earlier than t_contact_min.
 
     Other arms are not considered here, except that reject(segments) may turn the trip
@@ -269,13 +290,13 @@ def plan_trip(
             return None
     segments = []
     if t_ready > t_end + 1e-9:
-        segments.append(Segment("wait", JointTrajectory.hold(q_start, t_end, t_ready)))
+        segments.append(Segment('wait', JointTrajectory.hold(q_start, t_end, t_ready)))
     if out.wait is not None:
-        segments.append(Segment("wait", out.wait))
+        segments.append(Segment('wait', out.wait))
     segments += [
-        Segment("transit out", out.transit, apple),
-        Segment("approach", out.approach, apple),
-        Segment("pull", pull, apple),
+        Segment('transit out', out.transit, apple),
+        Segment('approach', out.approach, apple),
+        Segment('pull', pull, apple),
     ]
     plan = TripPlan(kit.arm, apple, window, segments, out.t_contact, pull.end, let_go_by, q_release)
     if reject is not None and reject(segments):
@@ -291,22 +312,24 @@ def plan_trip(
 
 
 def shifted(plan: TripPlan, q_start, t_end: float, dt: float) -> list[Segment]:
-    """The same trip dt later: holding at the start meanwhile.
+    """
+    The same trip dt later: holding at the start meanwhile.
 
     Only an estimate (the apple has moved by then), used to find how long to wait before
     planning the trip again for real.
     """
-    k = next(i for i, s in enumerate(plan.segments) if s.kind != "wait")
+    k = next(i for i, s in enumerate(plan.segments) if s.kind != 'wait')
     depart = plan.segments[k].traj.start
     return [
-        Segment("wait", JointTrajectory.hold(q_start, t_end, depart + dt)),
+        Segment('wait', JointTrajectory.hold(q_start, t_end, depart + dt)),
         *(s.shifted(dt) for s in plan.segments[k:]),
     ]
 
 
 @dataclass(frozen=True)
 class Detours:
-    """Going around another arm instead of waiting for it (decided 2026-11-30).
+    """
+    Going around another arm instead of waiting for it (decided 2026-11-30).
 
     When a trip meets another arm while travelling (to the apple or back to the bin), its
     travel is planned again keeping clear of where that arm is from `window` seconds
@@ -319,12 +342,14 @@ class Detours:
     margin: float = 0.02  # m beyond the planning clearance
 
 
-TRAVEL = ("transit out", "transit back")
+TRAVEL = ('transit out', 'transit back')
 
 
 @dataclass(frozen=True)
 class StripRules:
-    """The shared strip as a lock (zones.StripLock): interlock, or wait outside."""
+    """
+    The shared strip as a lock (zones.StripLock): interlock, or wait outside.
+    """
 
     lock: StripLock
     wait_outside: bool = False
@@ -332,18 +357,20 @@ class StripRules:
 
 
 def _to_edge(scene, kit, q_start, t_end, t_ready, q_edge, until, timing, rng):
-    """Wait outside: from the start to the arm's waiting pose at the edge of the strip,
-    and hold there until `until`. None if no safe way there is found."""
+    """
+    Wait outside: from the start to the arm's waiting pose at the edge of the strip,
+    and hold there until `until`. None if no safe way there is found.
+    """
     goal = nearest_copy(q_edge, q_start)
     traj = kit.planner.plan(q_start, goal, t_ready, rng)
     if traj is None or first_collision(kit.row_checker, kit.arm, traj, timing.vehicle_x):
         return None
     out = []
     if t_ready > t_end + 1e-9:
-        out.append(Segment("wait", JointTrajectory.hold(q_start, t_end, t_ready)))
-    out.append(Segment("to edge", traj))
+        out.append(Segment('wait', JointTrajectory.hold(q_start, t_end, t_ready)))
+    out.append(Segment('to edge', traj))
     if until > traj.end + 1e-9:
-        out.append(Segment("wait at edge", JointTrajectory.hold(goal, traj.end, until)))
+        out.append(Segment('wait at edge', JointTrajectory.hold(goal, traj.end, until)))
     return out
 
 
@@ -362,7 +389,8 @@ def clear_trip(
     strip: StripRules | None = None,
     detours: Detours | None = None,
 ) -> TripPlan | None:
-    """The earliest trip in this mode that stays clear of every other arm, or None.
+    """
+    The earliest trip in this mode that stays clear of every other arm, or None.
 
     With `strip`, a trip must also keep out of the shared strip while another arm holds
     it: under interlock such a trip is not taken; under wait outside the arm goes to its
@@ -420,8 +448,10 @@ def _clear_trip(
     prefix: list[Segment] = []  # the way to the edge of the strip (wait outside)
 
     def blocked(segments):
-        """What stands in the way of these segments: a clash with another arm, or (as a
-        Clash with other = -1, at the time the strip comes free) a held strip."""
+        """
+        What stands in the way of these segments: a clash with another arm, or (as a
+        Clash with other = -1, at the time the strip comes free) a held strip.
+        """
         clash = reservations.clash_of(arm, segments)
         if clash is None and strip is not None:
             until = strip.lock.conflict(arm, segments, reservations)
@@ -514,7 +544,7 @@ def _clear_trip(
                 return None
         if clash is not None and clash.t >= plan.back_start and q_release is not kit.q_default:
             # The way back or the release clashes: try the default release posture.
-            pull = next(s for s in plan.segments if s.kind == "pull")
+            pull = next(s for s in plan.segments if s.kind == 'pull')
             back = way_back(
                 scene,
                 kit,
@@ -596,13 +626,17 @@ def _clear_trip(
 
 
 def _check(plan: TripPlan, blocked, early):
-    """The first clash of a plan (for a partial plan, the one that turned it down)."""
+    """
+    The first clash of a plan (for a partial plan, the one that turned it down).
+    """
     return early[0] if plan.partial else blocked(plan.segments)
 
 
 def _first_clear_delay(blocked, plan, q_start, t_end, step, k_max) -> float | None:
-    """The earliest delay (a multiple of `step`, at most k_max steps) at which the trip,
-    shifted in time, is clear: tries 1, 2, 4, 8, ... steps, then the steps in between."""
+    """
+    The earliest delay (a multiple of `step`, at most k_max steps) at which the trip,
+    shifted in time, is clear: tries 1, 2, 4, 8, ... steps, then the steps in between.
+    """
     if k_max < 1:
         return None
 
@@ -624,7 +658,8 @@ def _first_clear_delay(blocked, plan, q_start, t_end, step, k_max) -> float | No
 
 
 def choose(options: list[tuple[TripPlan, float]], ready_by: float, vehicle_x) -> TripPlan | None:
-    """The soonest-closing rule over planned trips, using their actual landing times.
+    """
+    The soonest-closing rule over planned trips, using their actual landing times.
 
     options    (trip, ranking deadline as a vehicle position)
     ready_by   a landing up to this vehicle position counts as ready

@@ -1,4 +1,5 @@
-"""Tests for pick windows.
+"""
+Tests for pick windows.
 
 Windows decide which picks the planner even tries, so they are checked against an
 independent feasibility test (plain IK plus a fresh collision checker), at random points
@@ -27,18 +28,20 @@ SETTINGS = WindowSettings()
 APPLES = [5, 20, 33, 47, 60]  # a spread of apples along the row
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope='module')
 def typical_scene():
     return build_scene(generate_row(RowConfig(), seed=1), arms=[0])
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope='module')
 def windows(typical_scene):
     return compute_windows(typical_scene, apples=APPLES)
 
 
 def feasible(scene, checker, arm, apple, x, direction, branch):
-    """Independent answer: can `arm` pick `apple` at vehicle position x in this mode?"""
+    """
+    Independent answer: can `arm` pick `apple` at vehicle position x in this mode?
+    """
     row = scene.row
     contact = pick_pose(row.apples[apple], row.apple_radii[apple], approach_directions()[direction])
     standoff = contact.copy()
@@ -69,7 +72,7 @@ interval = st.tuples(st.floats(-5, 5), st.floats(0, 3)).map(lambda t: (t[0], t[0
 def test_merge_intervals_covers_exactly_the_same_points(intervals, probes):
     merged = merge_intervals(intervals)
     for (_, hi), (lo, _) in zip(merged, merged[1:], strict=False):
-        assert hi < lo, "sorted and disjoint"
+        assert hi < lo, 'sorted and disjoint'
     for p in probes:
         assert any(lo <= p <= hi for lo, hi in intervals) == any(lo <= p <= hi for lo, hi in merged)
 
@@ -108,7 +111,7 @@ def test_just_outside_each_window_the_mode_is_blocked(typical_scene, windows):
                 assert not feasible(typical_scene, checker, 0, w.apple, x, w.direction, w.branch)
 
 
-@pytest.mark.parametrize("which", ["blocked", "open"])
+@pytest.mark.parametrize('which', ['blocked', 'open'])
 def test_windows_agree_with_dense_two_millimetre_sampling(typical_scene, windows, which):
     # Would a 1 cm step miss a blocked stretch, or a whole mode? Check every mode every 2 mm.
     # "blocked": the apple branches hurt most (the most modes an obstacle-blind planner
@@ -120,7 +123,7 @@ def test_windows_agree_with_dense_two_millimetre_sampling(typical_scene, windows
     def open_length(a, obstacles=True):
         return sum(w.length for w in windows.windows(a, 0, obstacles))
 
-    if which == "blocked":
+    if which == 'blocked':
         apple = max(n, key=lambda a: open_length(a, False) - open_length(a))
         assert open_length(apple, False) - open_length(apple) > 0.5  # metres of mode lost
     else:
@@ -138,12 +141,12 @@ def test_windows_agree_with_dense_two_millimetre_sampling(typical_scene, windows
             for x in xs:
                 ok = feasible(typical_scene, checker, 0, apple, x, direction, branch)
                 if covered(ws, x, margin=tol):
-                    assert ok, f"blocked at x={x:.3f} inside a window, mode {(direction, branch)}"
+                    assert ok, f'blocked at x={x:.3f} inside a window, mode {(direction, branch)}'
                     inside += 1
                 elif ok and not covered(ws, x, margin=-tol):
                     missed_free += 1  # pickable but outside every window: windows too cautious
-    assert missed_free <= 5, "windows should cover nearly all pickable positions"
-    assert inside > (10000 if which == "open" else -1)
+    assert missed_free <= 5, 'windows should cover nearly all pickable positions'
+    assert inside > (10000 if which == 'open' else -1)
 
 
 def test_blind_windows_contain_the_aware_ones(windows):
@@ -172,7 +175,7 @@ def test_the_combined_query_matches_separate_aware_and_blind_checkers(typical_sc
                 expected = (aware.in_collision(x, {0: s.q}), blind.in_collision(x, {0: s.q}))
                 assert both == expected
                 seen.add(both)
-    assert seen == {(False, False), (True, False), (True, True)}, "all three cases exercised"
+    assert seen == {(False, False), (True, False), (True, True)}, 'all three cases exercised'
     with pytest.raises(ValueError):
         blind.unsafe_with_and_without_obstacles(0.0, {})
 
@@ -202,20 +205,20 @@ def test_a_bar_on_the_straight_line_closes_only_the_straight_approach():
     # Tilting the cup up or down by 25 degrees passes it; straight on hits it.
     apple = np.array([3.0, 0.0, 1.5])
     bar_center = apple + [0, -0.04 - 0.16, 0]
-    bar = Capsule(bar_center - [0.15, 0, 0], bar_center + [0.15, 0, 0], 0.005, "shoot")
+    bar = Capsule(bar_center - [0.15, 0, 0], bar_center + [0.15, 0, 0], 0.005, 'shoot')
     scene = build_scene(single_apple_row(bar, apple=apple), arms=[0])
     w = compute_windows(scene)
-    straight = APPROACH_NAMES.index("straight")
+    straight = APPROACH_NAMES.index('straight')
     assert not [x for x in w.aware if x.direction == straight]
     assert [x for x in w.blind if x.direction == straight]
     open_directions = {APPROACH_NAMES[x.direction] for x in w.aware}
-    assert open_directions & {"up", "down"}, "tilting up or down gets around it"
+    assert open_directions & {'up', 'down'}, 'tilting up or down gets around it'
 
 
 def test_a_thick_branch_in_front_blocks_the_apple_and_the_summary_counts_it():
     blocked, free = np.array([2.0, 0.0, 1.5]), np.array([4.0, 0.0, 1.5])
     center = blocked + [0, -0.12, 0]
-    branch = Capsule(center - [0.3, 0, 0], center + [0.3, 0, 0], 0.06, "limb")
+    branch = Capsule(center - [0.3, 0, 0], center + [0.3, 0, 0], 0.06, 'limb')
     row = Row(
         config=RowConfig(),
         seed=-1,
@@ -239,7 +242,7 @@ def test_windows_are_reproducible(typical_scene):
 
 def test_a_too_narrow_scan_is_refused(typical_scene):
     checker = CollisionChecker(typical_scene, arms=[0])
-    with pytest.raises(RuntimeError, match="scan_half_width"):
+    with pytest.raises(RuntimeError, match='scan_half_width'):
         apple_windows(typical_scene, checker, 0, 33, WindowSettings(scan_half_width=0.3))
 
 

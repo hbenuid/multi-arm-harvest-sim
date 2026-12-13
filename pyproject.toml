@@ -26,6 +26,7 @@ dev = [
     "hypothesis>=6.170.17",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
+    "ty>=1.4.0",
 ]
 
 [tool.pytest.ini_options]
@@ -40,5 +41,37 @@ filterwarnings = [
 line-length = 100
 src = ["src", "tests"]
 
+[tool.ruff.format]
+# As in the ME570 homework code.
+quote-style = "single"
+
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "NPY"]
+# The checks the ME570 homework autograder ran through pylint, as far as ruff has them:
+# a docstring on every public module, class and function (D1), with the summary on the
+# line after the opening quotes and the closing quotes on their own line (D213, D209);
+# pylint's naming (N) and warnings (PL).
+select = ["E", "F", "W", "I", "B", "UP", "NPY", "D1", "D209", "D213", "N", "PL"]
+ignore = [
+    # pylint does not ask for docstrings on magic methods or __init__ (its no-docstring-rgx)
+    "D105",
+    "D107",
+    # not among pylint's default checks
+    "PLR2004",
+    # pylint's size limits (5 arguments, 12 branches, 50 statements, 6 returns): the
+    # simulator functions that made the paper's results exceed some of them, and splitting
+    # them after the results were recorded would mean the submitted code is not the code
+    # that made them
+    "PLR0911",
+    "PLR0912",
+    "PLR0913",
+    "PLR0915",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Test names say what each test checks; some imports are local to the one test using them.
+"tests/**" = ["D103", "PLC0415"]
+
+[tool.ty.analysis]
+# MuJoCo's functions and classes live in compiled modules without type stubs, so ty cannot
+# see them; treat the module as untyped instead of reporting every use.
+replace-imports-with-any = ["mujoco", "mujoco.**"]

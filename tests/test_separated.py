@@ -1,7 +1,9 @@
-"""Separated arms (docs/plan.md, "Separated arms"): the same three arms 2 m apart, too far
+"""
+Separated arms (docs/plan.md, "Separated arms"): the same three arms 2 m apart, too far
 to reach each other, each with a bin of its own behind it. Checked: the bins and drop
 spots, that the default layout keeps its one shared bin, that neighbours' reaches do not
-overlap, and an end-to-end run checked by the independent replays."""
+overlap, and an end-to-end run checked by the independent replays.
+"""
 
 import mujoco
 import numpy as np
@@ -18,7 +20,7 @@ from harvest.windows import compute_windows
 
 LAYOUT = HarvesterLayout(n_arms=3, arm_spacing=SEPARATED_SPACING, bin_per_arm=True)
 ARMS = (0, 1, 2)
-BIN_PARTS = ("floor", "front", "back", "left", "right")
+BIN_PARTS = ('floor', 'front', 'back', 'left', 'right')
 
 
 def geom_names(model):
@@ -46,15 +48,15 @@ def test_each_arm_has_a_bin_of_its_own_straight_behind_it():
 def test_the_model_has_one_bin_per_arm_and_the_default_keeps_its_shared_bin():
     names = geom_names(build_scene(None, LAYOUT).model)
     for k in ARMS:
-        assert {f"bin{k}_{p}" for p in BIN_PARTS} <= names
-    assert not {f"bin_{p}" for p in BIN_PARTS} & names
+        assert {f'bin{k}_{p}' for p in BIN_PARTS} <= names
+    assert not {f'bin_{p}' for p in BIN_PARTS} & names
     default = HarvesterLayout(n_arms=3)
     assert not default.bin_per_arm and default.bin_size[0] == pytest.approx(0.9)
     assert len(default.bin_centers()) == 1
     np.testing.assert_allclose(default.bin_centers()[0], default.bin_center)
     names = geom_names(build_scene(None, default).model)
-    assert {f"bin_{p}" for p in BIN_PARTS} <= names
-    assert not any(n.startswith("bin0") for n in names)
+    assert {f'bin_{p}' for p in BIN_PARTS} <= names
+    assert not any(n.startswith('bin0') for n in names)
 
 
 def test_the_bins_sit_where_the_layout_says():
@@ -62,7 +64,7 @@ def test_the_bins_sit_where_the_layout_says():
     data = mujoco.MjData(scene.model)
     mujoco.mj_forward(scene.model, data)
     for k, centre in enumerate(LAYOUT.bin_centers()):
-        floor = data.geom(f"bin{k}_floor").xpos
+        floor = data.geom(f'bin{k}_floor').xpos
         assert floor[0] == pytest.approx(centre[0])  # the vehicle starts at x = 0
         assert floor[2] < centre[2] - LAYOUT.bin_height / 2
 
@@ -70,7 +72,7 @@ def test_the_bins_sit_where_the_layout_says():
 def test_neighbours_reaches_do_not_overlap():
     r = reach(LAYOUT)
     for a, b in ((0, 1), (1, 2)):
-        with pytest.raises(ValueError, match="do not share"):
+        with pytest.raises(ValueError, match='do not share'):
             r.strip(a, b)
         # Along the row, at every fruit height: the rear end of the front arm's reach is
         # well ahead of the front end of the rear arm's (the cups never meet at the wall).
@@ -90,23 +92,23 @@ def test_the_experiment_runs_the_joint_schedule_with_bins_per_arm():
     jobs = separated()
     assert len(jobs) == len({j.name for j in jobs}) == 10
     for j in jobs:
-        assert j.method == "joint schedule" and j.bin_per_arm and j.n_arms == 3
+        assert j.method == 'joint schedule' and j.bin_per_arm and j.n_arms == 3
         assert j.layout() == LAYOUT
-        assert "bin-per-arm" in j.name
-    plain = Job("joint schedule", 100, 0.03, spacing=SEPARATED_SPACING)
-    assert plain.name != Job(**{**plain.__dict__, "bin_per_arm": True}).name
+        assert 'bin-per-arm' in j.name
+    plain = Job('joint schedule', 100, 0.03, spacing=SEPARATED_SPACING)
+    assert plain.name != Job(**{**plain.__dict__, 'bin_per_arm': True}).name
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope='module')
 def run():
     row = generate_row(RowConfig(length=1.0), seed=2)
     scene = build_scene(row, LAYOUT, arms=list(ARMS))
     windows = compute_windows(scene)
-    return run_harvest(scene, windows, RunSettings(speed=0.05, seed=2, method="joint schedule"))
+    return run_harvest(scene, windows, RunSettings(speed=0.05, seed=2, method='joint schedule'))
 
 
 def test_separated_arms_harvest_and_never_come_near_each_other(run):
-    picked = [p for p in run.picks if p.outcome == "picked"]
+    picked = [p for p in run.picks if p.outcome == 'picked']
     assert len(picked) > 5
     assert {p.arm for p in picked} == set(ARMS)  # every arm works
     assert all(p.wait == 0.0 for p in run.picks)  # nobody waits for anyone

@@ -1,4 +1,5 @@
-"""RRT-Connect path planning in joint space (Kuffner & LaValle, 2000), with shortcutting.
+"""
+RRT-Connect path planning in joint space (Kuffner & LaValle, 2000), with shortcutting.
 
 Our own implementation rather than OMPL's: OMPL's random seed can only be set once per
 process, so a single plan could not be repeated on its own. Here every plan takes its own
@@ -20,10 +21,12 @@ Valid = Callable[[np.ndarray], bool]
 
 @lru_cache(maxsize=4096)
 def check_order(n: int) -> tuple[int, ...]:
-    """The points 1..n of an edge cut in n steps, in the order they are checked: the end
+    """
+    The points 1..n of an edge cut in n steps, in the order they are checked: the end
     first (a new node is the likeliest point to be blocked), then the midpoints of ever
     smaller halves. A blocked edge is found after a few checks instead of after walking
-    to the obstacle from one end; a clear edge still checks every point."""
+    to the obstacle from one end; a clear edge still checks every point.
+    """
     order, spans = [n], [(0, n)]
     while spans:
         halves = []
@@ -37,9 +40,11 @@ def check_order(n: int) -> tuple[int, ...]:
 
 
 def edge_is_valid(a: np.ndarray, b: np.ndarray, valid: Valid, resolution: float) -> bool:
-    """Is the straight joint-space segment a -> b valid? Checked every `resolution` radians
+    """
+    Is the straight joint-space segment a -> b valid? Checked every `resolution` radians
     of the largest joint change (the same points in any order give the same answer; see
-    check_order); `a` is assumed valid already, `b` is checked."""
+    check_order); `a` is assumed valid already, `b` is checked.
+    """
     n = int(np.ceil(np.max(np.abs(b - a)) / resolution))
     if n == 0:
         return valid(b)
@@ -64,7 +69,9 @@ class _Tree:
         return self.n - 1
 
     def branch(self, i: int) -> list[np.ndarray]:
-        """Configurations from node i back to the root."""
+        """
+        Configurations from node i back to the root.
+        """
         out = []
         while i >= 0:
             out.append(self.q[i].copy())
@@ -83,7 +90,8 @@ def rrt_connect(
     step: float = 0.4,
     resolution: float = 0.02,
 ) -> list[np.ndarray] | None:
-    """A collision-free joint-space path from start to goal, or None within the budget.
+    """
+    A collision-free joint-space path from start to goal, or None within the budget.
 
     step        largest joint-space move (Euclidean, radians) when growing a tree
     resolution  edges are checked every this many radians of the largest joint change
@@ -99,7 +107,9 @@ def rrt_connect(
     start_tree = trees[0]
 
     def extend(tree: _Tree, target: np.ndarray) -> tuple[int | None, bool]:
-        """Grow `tree` one step toward target: (new node or None, reached target)."""
+        """
+        Grow `tree` one step toward target: (new node or None, reached target).
+        """
         i = tree.nearest(target)
         delta = target - tree.q[i]
         dist = np.linalg.norm(delta)
@@ -132,7 +142,9 @@ def shortcut(
     iterations: int = 200,
     resolution: float = 0.02,
 ) -> list[np.ndarray]:
-    """Shorten a path by replacing random stretches with straight segments where valid."""
+    """
+    Shorten a path by replacing random stretches with straight segments where valid.
+    """
     path = [np.asarray(q, float) for q in path]
     for _ in range(iterations):
         if len(path) < 3:
@@ -146,4 +158,7 @@ def shortcut(
 
 
 def path_length(path) -> float:
+    """
+    The length of a path in joint space.
+    """
     return float(sum(np.linalg.norm(b - a) for a, b in zip(path, path[1:], strict=False)))

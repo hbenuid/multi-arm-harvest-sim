@@ -1,4 +1,5 @@
-"""Tests for kinematics: frames shared with MuJoCo, IK, branches and pick poses.
+"""
+Tests for kinematics: frames shared with MuJoCo, IK, branches and pick poses.
 
 A wrong frame here would silently put every planned pick in the wrong place, so the MuJoCo
 model is checked against the closed-form kinematics to 1e-9 m.
@@ -41,12 +42,14 @@ def site_pose(data, site):
 
 
 def away_from_singularities(q, kin=None):
-    """Skip poses near the three UR singularities, where IK solutions merge."""
+    """
+    Skip poses near the three UR singularities, where IK solutions merge.
+    """
     if abs(np.sin(q[4])) < 0.1 or abs(np.sin(q[2])) < 0.1:
         return False
     flange = ur5e.forward_kinematics(*q)
-    wrist = flange[:3, 3] - UR5E_DH["d6"] * flange[:3, 2]
-    return np.hypot(wrist[0], wrist[1]) > UR5E_DH["d4"] + 0.05
+    wrist = flange[:3, 3] - UR5E_DH['d6'] * flange[:3, 2]
+    return np.hypot(wrist[0], wrist[1]) > UR5E_DH['d4'] + 0.05
 
 
 # ------------------------------------------------------------------ MuJoCo vs closed form
@@ -55,7 +58,7 @@ def away_from_singularities(q, kin=None):
 def test_dh_constants_are_the_ones_the_ik_library_uses():
     # At q = 0 the UR5e flange sits at (a2 + a3, -(d4 + d6), d1 - d5).
     dh = UR5E_DH
-    expected = [dh["a2"] + dh["a3"], -(dh["d4"] + dh["d6"]), dh["d1"] - dh["d5"]]
+    expected = [dh['a2'] + dh['a3'], -(dh['d4'] + dh['d6']), dh['d1'] - dh['d5']]
     np.testing.assert_allclose(
         ur5e.forward_kinematics(0, 0, 0, 0, 0, 0)[:3, 3], expected, atol=1e-12
     )
@@ -64,14 +67,14 @@ def test_dh_constants_are_the_ones_the_ik_library_uses():
 def test_joint_ranges_match_the_mujoco_model(scene):
     for arm in scene.arms:
         joint_ids = [
-            scene.model.joint(f"arm{arm}/{n}").id
+            scene.model.joint(f'arm{arm}/{n}').id
             for n in (
-                "shoulder_pan_joint",
-                "shoulder_lift_joint",
-                "elbow_joint",
-                "wrist_1_joint",
-                "wrist_2_joint",
-                "wrist_3_joint",
+                'shoulder_pan_joint',
+                'shoulder_lift_joint',
+                'elbow_joint',
+                'wrist_1_joint',
+                'wrist_2_joint',
+                'wrist_3_joint',
             )
         ]
         ranges = scene.model.jnt_range[joint_ids]
@@ -126,7 +129,7 @@ def test_ik_recovers_the_configuration_and_every_answer_is_exact(q):
     assert len(matches) == 1
     assert matches[0].branch == branch_of(q)
     branches = [s.branch for s in solutions]
-    assert branches == sorted(set(branches)), "one solution per branch, sorted"
+    assert branches == sorted(set(branches)), 'one solution per branch, sorted'
 
 
 @settings(max_examples=200, deadline=None)
@@ -168,7 +171,7 @@ def test_branches_are_continuous_while_tracking_a_moving_apple():
         for branch, q in current.items():
             if branch in previous:
                 step = np.abs(wrap_angle(q - previous[branch]))
-                assert step.max() < 0.05, f"branch {branch} jumped by {step.max():.3f} rad"
+                assert step.max() < 0.05, f'branch {branch} jumped by {step.max():.3f} rad'
         previous = current
     assert len(previous) >= 4
 
@@ -176,8 +179,8 @@ def test_branches_are_continuous_while_tracking_a_moving_apple():
 # ------------------------------------------------------------------ pick poses
 
 
-@pytest.mark.parametrize("direction", list(approach_directions()))
-@pytest.mark.parametrize("roll", [0.0, 0.7, -2.0])
+@pytest.mark.parametrize('direction', list(approach_directions()))
+@pytest.mark.parametrize('roll', [0.0, 0.7, -2.0])
 def test_pick_pose_puts_the_cup_on_the_apple_surface(direction, roll):
     center, radius = np.array([1.0, 0.03, 1.4]), 0.04
     pose = pick_pose(center, radius, direction, roll)
@@ -203,19 +206,19 @@ def test_approach_directions_tilt_by_the_stated_angle_toward_the_named_side():
     dirs = approach_directions()
     assert dirs.shape == (5, 3) and len(APPROACH_NAMES) == 5
     np.testing.assert_allclose(np.linalg.norm(dirs, axis=1), 1.0)
-    straight = dirs[APPROACH_NAMES.index("straight")]
+    straight = dirs[APPROACH_NAMES.index('straight')]
     np.testing.assert_array_equal(straight, [0, 1, 0])  # into the wall
     for name, sign_axis in (
-        ("up", (2, 1)),
-        ("down", (2, -1)),
-        ("forward", (0, 1)),
-        ("back", (0, -1)),
+        ('up', (2, 1)),
+        ('down', (2, -1)),
+        ('forward', (0, 1)),
+        ('back', (0, -1)),
     ):
         d = dirs[APPROACH_NAMES.index(name)]
         assert np.degrees(np.arccos(d @ straight)) == pytest.approx(np.degrees(APPROACH_TILT))
         axis, sign = sign_axis
         assert np.sign(d[axis]) == sign
-    assert np.all(dirs[:, 1] > 0), "every direction pushes into the wall"
+    assert np.all(dirs[:, 1] > 0), 'every direction pushes into the wall'
 
 
 @settings(max_examples=300, deadline=None)

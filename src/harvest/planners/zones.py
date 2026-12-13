@@ -1,4 +1,5 @@
-"""Where the arms' reach overlaps, and the zone baselines built on it.
+"""
+Where the arms' reach overlaps, and the zone baselines built on it.
 
 Reach. Without branches, each arm can pick an apple while the apple is within a stretch of
 the row around the arm: in the vehicle frame, a range of apple positions along x, which
@@ -42,38 +43,44 @@ APPLE_DEPTH = -0.05  # apple centres lie 0-10 cm in front of the wall plane
 # How the arms share the wall. "obstacle blind" is ours, planned as if there were no
 # branches (sim.py runs it).
 METHODS = (
-    "take turns",
-    "joint schedule",
-    "fixed zones",
-    "interlock",
-    "wait outside",
-    "obstacle blind",
-    "check each trip",
+    'take turns',
+    'joint schedule',
+    'fixed zones',
+    'interlock',
+    'wait outside',
+    'obstacle blind',
+    'check each trip',
 )
 
 
 @dataclass(frozen=True)
 class Reach:
-    """For each arm and fruit height, the apple positions it can pick: (lo, hi) along x in
-    the vehicle frame, without branches."""
+    """
+    For each arm and fruit height, the apple positions it can pick: (lo, hi) along x in
+    the vehicle frame, without branches.
+    """
 
     heights: tuple[float, ...]
     ranges: dict[int, tuple[tuple[float, float], ...]]  # arm -> one range per height
 
     def strip(self, a: int = 0, b: int = 1) -> tuple[float, float]:
-        """Where arms a and b both reach, widest over the fruit band."""
+        """
+        Where arms a and b both reach, widest over the fruit band.
+        """
         overlaps = [
             (max(ra[0], rb[0]), min(ra[1], rb[1]))
             for ra, rb in zip(self.ranges[a], self.ranges[b], strict=True)
         ]
         overlaps = [o for o in overlaps if o[0] < o[1]]
         if not overlaps:
-            raise ValueError(f"arms {a} and {b} do not share any stretch of wall")
+            raise ValueError(f'arms {a} and {b} do not share any stretch of wall')
         return min(o[0] for o in overlaps), max(o[1] for o in overlaps)
 
     def covered_interval(self) -> tuple[float, float]:
-        """Apple positions (vehicle frame) some arm reaches at every fruit height: the
-        stretch a parked vehicle covers for certain."""
+        """
+        Apple positions (vehicle frame) some arm reaches at every fruit height: the
+        stretch a parked vehicle covers for certain.
+        """
         lo, hi = -np.inf, np.inf
         for k in range(len(self.heights)):
             merged = merge_intervals(r[k] for r in self.ranges.values())
@@ -82,7 +89,9 @@ class Reach:
         return lo, hi
 
     def covered(self) -> float:
-        """The shortest stretch of wall all arms together reach at any one fruit height."""
+        """
+        The shortest stretch of wall all arms together reach at any one fruit height.
+        """
         lengths = []
         for k in range(len(self.heights)):
             merged = merge_intervals(r[k] for r in self.ranges.values())
@@ -92,9 +101,11 @@ class Reach:
 
 @functools.cache
 def reach(layout: HarvesterLayout) -> Reach:
-    """The arms' reach for a layout, from pick windows on a branch-free test row: one apple
+    """
+    The arms' reach for a layout, from pick windows on a branch-free test row: one apple
     per fruit height at x = 0, so a window [start, end] in vehicle position means the arm
-    reaches apples from -end to -start in the vehicle frame."""
+    reaches apples from -end to -start in the vehicle frame.
+    """
     heights = FRUIT_HEIGHTS
     apples = np.array([[0.0, APPLE_DEPTH, h] for h in heights])
     row = Row(RowConfig(), -1, (), apples, np.full(len(apples), 0.04), np.arange(len(apples)))
@@ -106,7 +117,7 @@ def reach(layout: HarvesterLayout) -> Reach:
         for apple in range(len(heights)):
             union = windows.union(apple, arm)
             if not union:
-                raise ValueError(f"arm {arm} cannot reach the fruit band at {heights[apple]} m")
+                raise ValueError(f'arm {arm} cannot reach the fruit band at {heights[apple]} m')
             per_height.append((-max(hi for _, hi in union), -min(lo for lo, _ in union)))
         ranges[arm] = tuple(per_height)
     return Reach(heights, ranges)
@@ -116,15 +127,19 @@ def reach(layout: HarvesterLayout) -> Reach:
 
 
 def zone_boundaries(layout: HarvesterLayout) -> list[float]:
-    """Midpoints between neighbouring arms along x (vehicle frame), front to back."""
+    """
+    Midpoints between neighbouring arms along x (vehicle frame), front to back.
+    """
     xs = [layout.arm_mount(a)[0] for a in range(layout.n_arms)]
     return [(xs[k] + xs[k + 1]) / 2 for k in range(len(xs) - 1)]
 
 
 def clip_to_zones(windows: RowWindows, row: Row, layout: HarvesterLayout) -> RowWindows:
-    """Each arm's windows cut to the vehicle positions at which the apple is in that arm's
+    """
+    Each arm's windows cut to the vehicle positions at which the apple is in that arm's
     zone (between the midpoints to its neighbours). An apple at x = a is at a - x in the
-    vehicle frame, so it is in front of a boundary m while the vehicle is behind a - m."""
+    vehicle frame, so it is in front of a boundary m while the vehicle is behind a - m.
+    """
     bounds = zone_boundaries(layout)
 
     def zone(arm):  # (lo, hi) in the vehicle frame: arm 0 is frontmost
@@ -152,8 +167,10 @@ def clip_to_zones(windows: RowWindows, row: Row, layout: HarvesterLayout) -> Row
 
 @dataclass(frozen=True)
 class StripLock:
-    """The shared strips as locks (interlock and wait outside): one strip between each
-    pair of neighbouring arms. Whichever arm has its cup in a strip holds that strip."""
+    """
+    The shared strips as locks (interlock and wait outside): one strip between each
+    pair of neighbouring arms. Whichever arm has its cup in a strip holds that strip.
+    """
 
     scene: Scene
     strips: tuple[tuple[float, float], ...]  # (lo, hi) along x, vehicle frame
@@ -165,20 +182,31 @@ class StripLock:
 
     @classmethod
     def for_scene(cls, scene: Scene, pad: float = 0.5) -> StripLock:
+        """
+        The strip lock for a scene's shared strips.
+        """
         r = reach(scene.layout)
         strips = tuple(r.strip(a, a + 1) for a in range(scene.layout.n_arms - 1))
         return cls(scene, strips, idle_limit_y(scene), pad)
 
     @property
     def lo(self) -> float:  # the strip's extent, with two arms
+        """
+        Where the shared strips start along the row.
+        """
         return min(s[0] for s in self.strips)
 
     @property
     def hi(self) -> float:
+        """
+        Where the shared strips end along the row.
+        """
         return max(s[1] for s in self.strips)
 
     def inside(self, arm: int, qs: np.ndarray) -> np.ndarray:
-        """For each posture (rows) and strip (columns), is the arm's cup in that strip?"""
+        """
+        For each posture (rows) and strip (columns), is the arm's cup in that strip?
+        """
         mount = self.scene.layout.arm_mount(arm)
         kin = self.scene.kinematics
         cups = np.array([mount + kin.fk(q)[:3, 3] for q in qs])
@@ -188,10 +216,12 @@ class StripLock:
         )
 
     def held(self, arm: int, segments, t_from: float = -np.inf) -> list[list[tuple[float, float]]]:
-        """For each strip, the intervals during which these segments hold it (padded)."""
+        """
+        For each strip, the intervals during which these segments hold it (padded).
+        """
         out: list[list] = [[] for _ in self.strips]
         for seg in segments:
-            if seg.traj.end < t_from or seg.kind.startswith("wait") or seg.kind == "release":
+            if seg.traj.end < t_from or seg.kind.startswith('wait') or seg.kind == 'release':
                 continue
             for k, intervals in enumerate(self._held_by(arm, seg)):
                 out[k] += intervals
@@ -216,7 +246,9 @@ class StripLock:
         return out
 
     def held_by_others(self, arm: int, reservations, t_from: float) -> list[list]:
-        """For each strip, when other arms hold it, from t_from on."""
+        """
+        For each strip, when other arms hold it, from t_from on.
+        """
         out: list[list] = [[] for _ in self.strips]
         for other, timeline in reservations.timelines.items():
             if other != arm:
@@ -227,9 +259,11 @@ class StripLock:
     def pick_conflict(
         self, arm: int, apple_x: float, t_contact: float, vehicle_x, reservations
     ) -> float | None:
-        """A quick check before planning a trip: if the cup would be on the apple inside a
+        """
+        A quick check before planning a trip: if the cup would be on the apple inside a
         strip (from landing through the shortest pull) while another arm holds it, when
-        that hold ends. Trips this lets through are checked in full afterwards."""
+        that hold ends. Trips this lets through are checked in full afterwards.
+        """
         t1 = t_contact + 0.5
         held = None
         until = None
@@ -244,8 +278,10 @@ class StripLock:
         return until
 
     def conflict(self, arm: int, segments: list[Segment], reservations) -> float | None:
-        """If these segments would need a strip while another arm holds it: when the last
-        such hold ends. None if they never meet."""
+        """
+        If these segments would need a strip while another arm holds it: when the last
+        such hold ends. None if they never meet.
+        """
         if not segments:
             return None
         mine = self.held(arm, segments)
@@ -261,7 +297,8 @@ class StripLock:
 
 
 def edge_configuration(checker: CollisionChecker, arm: int, lock: StripLock) -> np.ndarray:
-    """Where an arm waits for a strip (wait outside): the cup pointing at the wall, with
+    """
+    Where an arm waits for a strip (wait outside): the cup pointing at the wall, with
     the whole arm out of the branches' reach (so it is outside every strip, which only
     starts closer to the wall). An end arm waits just past the outer edge of its strip; a
     middle arm, which shares a strip on each side, in front of its own base.
@@ -287,4 +324,4 @@ def edge_configuration(checker: CollisionChecker, arm: int, lock: StripLock) -> 
                 for s in safe_ik(checker, arm, 0.0, pick_pose(point, 0.0, [0.0, 1.0, 0.0])):
                     if wall_side_extent(checker, arm, s.q) <= limit:
                         return s.q
-    raise RuntimeError(f"arm {arm} has no waiting pose at the edge of its strip")
+    raise RuntimeError(f'arm {arm} has no waiting pose at the edge of its strip')

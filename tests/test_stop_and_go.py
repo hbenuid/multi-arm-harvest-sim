@@ -1,6 +1,8 @@
-"""Tests for the vehicle's motion (constant speed, stop-and-go) and an end-to-end
+"""
+Tests for the vehicle's motion (constant speed, stop-and-go) and an end-to-end
 stop-and-go run: the arms only move while the vehicle is parked, the stops cover the wall
-without gaps, and the run stays as safe as the others."""
+without gaps, and the run stays as safe as the others.
+"""
 
 import numpy as np
 import pytest
@@ -16,10 +18,10 @@ from harvest.vehicle import ConstantSpeed, StopAndGo, drive_distance, drive_time
 from harvest.windows import compute_windows, merge_intervals
 
 LAYOUT = HarvesterLayout()
-SETTINGS = RunSettings(seed=4, vehicle="stop and go")
+SETTINGS = RunSettings(seed=4, vehicle='stop and go')
 
 
-@pytest.mark.parametrize("distance", [2.19, 0.1])  # reaches the drive speed, or not
+@pytest.mark.parametrize('distance', [2.19, 0.1])  # reaches the drive speed, or not
 def test_a_drive_eases_in_and_out_within_the_limits(distance):
     speed, accel = 0.3, 0.3
     total = drive_time(distance, speed, accel)
@@ -55,7 +57,7 @@ def test_the_covered_stretch_is_reached_at_every_height():
         assert any(a <= lo + 1e-9 and hi - 1e-9 <= b for a, b in union)
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope='module')
 def run():
     scene = build_scene(generate_row(RowConfig(length=0.6), seed=4))
     windows = compute_windows(scene)
@@ -65,7 +67,7 @@ def run():
 def test_the_arms_only_move_while_the_vehicle_is_parked(run):
     result, _ = run
     drives = result.vehicle.drives
-    assert drives, "the short row still needs more than one stop"
+    assert drives, 'the short row still needs more than one stop'
     limit = idle_limit_y(result.scene)
     for t0, t1, _, _ in drives:
         for arm in result.arms:
@@ -86,8 +88,8 @@ def test_the_stops_cover_every_reachable_apple_one_step_apart(run):
         a = result.scene.row.apples[apple][0]
         assert any(x + lo - 1e-9 <= a <= x + hi + 1e-9 for x in xs)
     summary = result.summary(arm_gap=False)
-    assert summary["vehicle average speed"] == pytest.approx((xs[-1] - xs[0]) / result.end_time)
-    assert summary["row speed"] == pytest.approx(result.scene.row.config.length / result.end_time)
+    assert summary['vehicle average speed'] == pytest.approx((xs[-1] - xs[0]) / result.end_time)
+    assert summary['row speed'] == pytest.approx(result.scene.row.config.length / result.end_time)
 
 
 def test_every_pick_is_made_at_a_stop_inside_its_window(run):
@@ -100,8 +102,8 @@ def test_every_pick_is_made_at_a_stop_inside_its_window(run):
             for w in windows.windows(p.apple, p.arm)
             if (w.direction, w.branch) == (p.direction, p.branch) and w.start <= x <= w.end
         ]
-        assert mode, f"apple {p.apple} picked outside its windows"
-    assert result.summary(arm_gap=False)["picked"] > 0
+        assert mode, f'apple {p.apple} picked outside its windows'
+    assert result.summary(arm_gap=False)['picked'] > 0
 
 
 def test_stop_and_go_stays_safe(run):
@@ -115,7 +117,7 @@ def test_stop_and_go_stays_safe(run):
 def test_half_steps_put_the_stops_half_a_covered_stretch_apart(run):
     result, windows = run
     half = run_harvest(
-        result.scene, windows, RunSettings(seed=4, vehicle="stop and go", stop_step=0.5)
+        result.scene, windows, RunSettings(seed=4, vehicle='stop and go', stop_step=0.5)
     )
     lo, hi = reach(result.scene.layout).covered_interval()
     xs = [x for _, x in half.vehicle.stops]
@@ -126,5 +128,5 @@ def test_half_steps_put_the_stops_half_a_covered_stretch_apart(run):
     for arm in half.arms:
         assert joins_up(half, arm) and first_row_contact(half, arm) is None
     for bad in (0.0, 1.5):
-        with pytest.raises(ValueError, match="gap"):
-            run_harvest(result.scene, windows, RunSettings(vehicle="stop and go", stop_step=bad))
+        with pytest.raises(ValueError, match='gap'):
+            run_harvest(result.scene, windows, RunSettings(vehicle='stop and go', stop_step=bad))

@@ -1,4 +1,6 @@
-"""Tests for the MuJoCo scene: geometry, indices and collision bits."""
+"""
+Tests for the MuJoCo scene: geometry, indices and collision bits.
+"""
 
 import mujoco
 import numpy as np
@@ -9,13 +11,15 @@ from harvest.scene import ARM, OBSTACLE, VEHICLE, HarvesterLayout, build_scene
 
 
 def geom_endpoints(model, data, g):
-    """Segment ends of a capsule geom from MuJoCo's own pose and size."""
+    """
+    Segment ends of a capsule geom from MuJoCo's own pose and size.
+    """
     axis = data.geom_xmat[g].reshape(3, 3)[:, 2]
     half = model.geom_size[g, 1]
     return data.geom_xpos[g] - half * axis, data.geom_xpos[g] + half * axis
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope='module')
 def data(scene):
     d = mujoco.MjData(scene.model)
     mujoco.mj_kinematics(scene.model, d)
@@ -59,7 +63,7 @@ def test_apples_appear_where_generated(scene, data, row):
     assert len(scene.apple_mocap) == row.n_apples
     np.testing.assert_allclose(data.mocap_pos[scene.apple_mocap], row.apples, atol=1e-12)
     for i, radius in enumerate(row.apple_radii):
-        body = scene.model.body(f"apple{i}").id
+        body = scene.model.body(f'apple{i}').id
         (g,) = np.flatnonzero(scene.model.geom_bodyid == body)
         assert scene.model.geom_size[g, 0] == pytest.approx(radius)
 
@@ -117,7 +121,7 @@ def test_each_arm_releases_over_its_own_share_of_the_bin(scene):
         layout.drop_point(2)
 
 
-@pytest.mark.parametrize("n_arms", [1, 2, 3])
+@pytest.mark.parametrize('n_arms', [1, 2, 3])
 def test_drop_spots_split_the_bin_evenly_and_stay_inside_it(n_arms):
     layout = HarvesterLayout(n_arms=n_arms)
     xs = np.array([layout.drop_point(a)[0] for a in range(n_arms)]) - layout.bin_center[0]
@@ -182,16 +186,16 @@ def test_only_arm_and_world_geoms_can_collide(scene):
 def test_each_arm_has_its_links_and_tool_as_collision_geoms(scene):
     for arm in scene.arms:
         names = {scene.model.geom(g).name for g in scene.arm_geoms[arm]}
-        assert f"arm{arm}/tool" in names
-        for link in ("shoulder", "upper_arm", "forearm", "wrist_1", "wrist_2", "wrist_3"):
-            assert any(n.startswith(f"arm{arm}/{link}") for n in names), link
+        assert f'arm{arm}/tool' in names
+        for link in ('shoulder', 'upper_arm', 'forearm', 'wrist_1', 'wrist_2', 'wrist_3'):
+            assert any(n.startswith(f'arm{arm}/{link}') for n in names), link
 
 
 def test_offscreen_render_of_the_scene(scene):
     data = mujoco.MjData(scene.model)
     mujoco.mj_forward(scene.model, data)
     with mujoco.Renderer(scene.model, 120, 160) as renderer:
-        renderer.update_scene(data, camera=scene.camera["chase"])
+        renderer.update_scene(data, camera=scene.camera['chase'])
         image = renderer.render()
     assert image.shape == (120, 160, 3) and image.std() > 5.0
 
@@ -216,7 +220,7 @@ def test_the_collision_model_keeps_every_index_and_every_answer(scene):
     )
     # What is left out is exactly the apples, which come last and collide with nothing.
     assert [full.body(b).name for b in range(light.nbody, full.nbody)] == [
-        f"apple{i}" for i in range(n_apples)
+        f'apple{i}' for i in range(n_apples)
     ]
     assert not full.geom_contype[light.ngeom :].any()
     assert not full.geom_conaffinity[light.ngeom :].any()

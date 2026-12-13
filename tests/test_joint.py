@@ -1,9 +1,11 @@
-"""Joint schedule: the next trips of all free arms chosen together (planners/joint.py).
+"""
+Joint schedule: the next trips of all free arms chosen together (planners/joint.py).
 
 The choice itself is tested on made-up options; a run on a short row is checked by the same
 independent replays as taking turns, plus the rules of the choice: nothing already done or
 under way changes, only trips not yet started are taken back, and the planner is charged
-one plan's budget per arm it plans."""
+one plan's budget per arm it plans.
+"""
 
 import numpy as np
 import pytest
@@ -74,10 +76,10 @@ def test_with_nothing_clear_the_choice_fails_loudly():
 # ------------------------------------------------------------------ a run
 
 LAYOUT = HarvesterLayout(n_arms=3)
-SETTINGS = RunSettings(speed=0.03, seed=2, method="joint schedule")
+SETTINGS = RunSettings(speed=0.03, seed=2, method='joint schedule')
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope='module')
 def run():
     scene = build_scene(generate_row(RowConfig(length=0.6), seed=2), LAYOUT)
     h = _Harvest(scene, compute_windows(scene), SETTINGS, (0, 1, 2))
@@ -102,11 +104,11 @@ def run():
 def test_several_arms_set_off_together(run):
     result, decisions = run
     assert decisions
-    together = sum(v for k, v in result.counts.items() if k.startswith("joint decisions with"))
+    together = sum(v for k, v in result.counts.items() if k.startswith('joint decisions with'))
     assert together == len(decisions)
     assert (
-        result.counts["joint decisions with 2 arms going"]
-        + result.counts["joint decisions with 3 arms going"]
+        result.counts['joint decisions with 2 arms going']
+        + result.counts['joint decisions with 3 arms going']
         > 0
     )
 
@@ -114,21 +116,21 @@ def test_several_arms_set_off_together(run):
 def test_a_joint_decision_changes_nothing_done_or_under_way(run):
     _, decisions = run
     for job, before, after, gone in decisions:
-        assert job.kind == "joint"
+        assert job.kind == 'joint'
         for a in before:
             for t in np.linspace(0.0, job.end, 300):
                 np.testing.assert_allclose(after[a].q(t), before[a].q(t), atol=1e-9)
         for p in gone:  # only trips that had not set off are taken back
-            assert p.t_depart > job.end and p.outcome == "cancelled"
+            assert p.t_depart > job.end and p.outcome == 'cancelled'
 
 
 def test_the_planner_is_charged_for_every_arm_it_plans(run):
     result, _ = run
     jobs = sorted(result.jobs, key=lambda j: j.start)
     for a, b in zip(jobs, jobs[1:], strict=False):
-        assert b.start >= a.end - 1e-9, "one plan at a time"
+        assert b.start >= a.end - 1e-9, 'one plan at a time'
     for j in jobs:
-        if j.kind == "joint":
+        if j.kind == 'joint':
             n = round((j.end - j.start) / SETTINGS.plan_budget)
             assert 2 <= n <= 3 and j.end - j.start == pytest.approx(n * SETTINGS.plan_budget)
 
@@ -152,8 +154,8 @@ def test_no_trip_sets_off_before_its_plan_was_ready(run):
 
 def test_every_apple_is_picked_once(run):
     result, _ = run
-    assert all(p.outcome != "cancelled" for p in result.picks)
-    picked = [p.apple for p in result.picks if p.outcome == "picked"]
+    assert all(p.outcome != 'cancelled' for p in result.picks)
+    picked = [p.apple for p in result.picks if p.outcome == 'picked']
     assert picked and len(picked) == len(set(picked))
 
 
@@ -162,12 +164,12 @@ def test_what_was_committed_is_always_a_choice(monkeypatch):
     # committed (checked when it was made), and the run goes on.
     from harvest.coordination import Reservations
 
-    monkeypatch.setattr(Reservations, "pair_clear", lambda self, a, b, t: False)
+    monkeypatch.setattr(Reservations, 'pair_clear', lambda self, a, b, t: False)
     scene = build_scene(generate_row(RowConfig(length=0.3), seed=2))
-    settings = RunSettings(speed=0.03, seed=2, method="joint schedule")
+    settings = RunSettings(speed=0.03, seed=2, method='joint schedule')
     h = _Harvest(scene, compute_windows(scene), settings, (0, 1))
     result = h.run()
-    assert result.counts["joint decisions"] > 0
+    assert result.counts['joint decisions'] > 0
     assert smallest_arm_gap(result) >= HarvesterLayout().clearance - MAX_DIP
 
 
@@ -180,7 +182,7 @@ def test_joint_trips_are_rechecked_against_the_true_clearance(monkeypatch):
     from harvest.coordination import Reservations
 
     scene = build_scene(generate_row(RowConfig(length=0.3), seed=2))
-    settings = RunSettings(speed=0.03, seed=2, method="joint schedule")
+    settings = RunSettings(speed=0.03, seed=2, method='joint schedule')
     h = _Harvest(scene, compute_windows(scene), settings, (0, 1))
     inside, flags = [False], []
     original_commit, joint = Reservations.commit, h._joint_decision
@@ -197,10 +199,10 @@ def test_joint_trips_are_rechecked_against_the_true_clearance(monkeypatch):
         finally:
             inside[0] = False
 
-    monkeypatch.setattr(Reservations, "commit", spy)
+    monkeypatch.setattr(Reservations, 'commit', spy)
     h._joint_decision = watched
     result = h.run()
-    assert result.counts["joint decisions"] > 0 and flags
+    assert result.counts['joint decisions'] > 0 and flags
     # New trips chosen jointly are re-checked strictly; trips an arm then plans alone
     # (planned and re-checked from the same start) keep the planning clearance.
     assert any(flags)

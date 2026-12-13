@@ -1,9 +1,11 @@
-"""Planning together (experiment): when an arm's trips meet a neighbour's trip that has not
+"""
+Planning together (experiment): when an arm's trips meet a neighbour's trip that has not
 set off yet, both are planned again with this arm first, and the better order is kept.
 
 Checked here: a changed order never alters motion that has happened or is under way, the
 trips it takes back had not set off, the planner is charged for every plan it makes, and
-the run as a whole stays as safe as taking turns (the same independent replays)."""
+the run as a whole stays as safe as taking turns (the same independent replays).
+"""
 
 import numpy as np
 import pytest
@@ -19,7 +21,7 @@ LAYOUT = HarvesterLayout(n_arms=3)
 SETTINGS = RunSettings(speed=0.03, seed=2, plan_together=True)
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope='module')
 def run():
     scene = build_scene(generate_row(RowConfig(length=0.6), seed=2), LAYOUT)
     h = _Harvest(scene, compute_windows(scene), SETTINGS, (0, 1, 2))
@@ -43,19 +45,19 @@ def run():
 
 def test_the_order_changes_in_this_row(run):
     result, changes = run
-    assert changes, "no change of order: the checks below would be empty"
-    assert result.counts["plans together changed the order"] == len(changes)
+    assert changes, 'no change of order: the checks below would be empty'
+    assert result.counts['plans together changed the order'] == len(changes)
 
 
 def test_a_new_order_changes_no_motion_before_the_plans_are_ready(run):
     _, changes = run
     for job, before, after, gone in changes:
-        assert job.kind == "together"
+        assert job.kind == 'together'
         for a in before:
             for t in np.linspace(0.0, job.end, 400):
                 np.testing.assert_allclose(after[a].q(t), before[a].q(t), atol=1e-9)
         for p in gone:  # only trips that had not set off are taken back
-            assert p.t_depart > job.end and p.outcome == "cancelled"
+            assert p.t_depart > job.end and p.outcome == 'cancelled'
 
 
 def test_the_planner_is_charged_for_every_plan(run):
@@ -63,8 +65,8 @@ def test_the_planner_is_charged_for_every_plan(run):
     budget = SETTINGS.plan_budget
     jobs = sorted(result.jobs, key=lambda j: j.start)
     for a, b in zip(jobs, jobs[1:], strict=False):
-        assert b.start >= a.end - 1e-9, "one plan at a time"
-    together = [j for j in jobs if j.kind == "together"]
+        assert b.start >= a.end - 1e-9, 'one plan at a time'
+    together = [j for j in jobs if j.kind == 'together']
     assert together
     for j in together:  # this arm and at least one other, planned again
         n = round((j.end - j.start) / budget)
@@ -81,6 +83,6 @@ def test_planning_together_is_as_safe_as_taking_turns(run):
 
 def test_every_apple_is_picked_once_and_no_called_off_trip_counts(run):
     result, _ = run
-    assert all(p.outcome != "cancelled" for p in result.picks)
-    picked = [p.apple for p in result.picks if p.outcome == "picked"]
+    assert all(p.outcome != 'cancelled' for p in result.picks)
+    picked = [p.apple for p in result.picks if p.outcome == 'picked']
     assert picked and len(picked) == len(set(picked))

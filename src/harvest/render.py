@@ -1,4 +1,6 @@
-"""Video clips of a run (headless: set MUJOCO_GL=egl)."""
+"""
+Video clips of a run (headless: set MUJOCO_GL=egl).
+"""
 
 from __future__ import annotations
 
@@ -14,14 +16,16 @@ from harvest.sim import RunResult
 def render_run(
     result: RunResult,
     path: str | os.PathLike,
-    camera: str = "front arm",
+    camera: str = 'front arm',
     fps: int = 30,
     speedup: float = 4.0,
     size: tuple[int, int] = (540, 960),  # height, width
     t_start: float = 0.0,
     t_end: float | None = None,
 ) -> int:
-    """Write an mp4 of the run, `speedup` times faster than real time. Returns frames written."""
+    """
+    Write an mp4 of the run, `speedup` times faster than real time. Returns frames written.
+    """
     scene = result.scene
     model = scene.model
     data = mujoco.MjData(model)
@@ -30,7 +34,7 @@ def render_run(
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     with (
         mujoco.Renderer(model, *size) as renderer,
-        imageio.get_writer(path, fps=fps, codec="libx264", quality=7, macro_block_size=4) as out,
+        imageio.get_writer(path, fps=fps, codec='libx264', quality=7, macro_block_size=4) as out,
     ):
         for t in times:
             arm_q = {arm: result.arm_q(t, arm) for arm in result.arms}

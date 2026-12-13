@@ -1,4 +1,5 @@
-"""Every figure and table of the paper, from the sweep's records (M4), into paper/figures/.
+"""
+Every figure and table of the paper, from the sweep's records (M4), into paper/figures/.
 
     uv run python scripts/make_figures.py              # all of them
     uv run python scripts/make_figures.py --no-render  # skip the MuJoCo pictures
@@ -24,11 +25,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-os.environ.setdefault("MUJOCO_GL", "egl")
+os.environ.setdefault('MUJOCO_GL', 'egl')
 
 import matplotlib  # noqa: E402
 
-matplotlib.use("Agg")
+matplotlib.use('Agg')
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
@@ -38,58 +39,64 @@ from harvest.experiments import ROW_LENGTH, Job, windows_for  # noqa: E402
 from harvest.paths import REPO_ROOT  # noqa: E402
 from harvest.windows import merge_intervals  # noqa: E402
 
-OUT = REPO_ROOT / "paper" / "figures"
+OUT = REPO_ROOT / 'paper' / 'figures'
 
 # Colour (dataviz skill, reference palette; validated: CVD dE 26.6, normal 35.2). The
 # orange is under 3:1 on white, so each speed also has its own marker and the numbers are
 # in the results table.
 SPEED_STYLE = {
-    0.015: dict(color="#257de0", marker="o", label="1.5 cm/s"),
-    0.03: dict(color="#f47230", marker="s", label="3 cm/s"),
+    0.015: dict(color='#257de0', marker='o', label='1.5 cm/s'),
+    0.03: dict(color='#f47230', marker='s', label='3 cm/s'),
 }
-INK, INK_2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
+INK, INK_2, GRID, AXIS = '#191919', '#666666', '#e7e7e7', '#c2c2c2'
 COLUMN = 3.25  # in, one CVPR column
 
 NAMES = {
-    "joint schedule": "Joint schedule (ours)",
-    "take turns": "Take turns (ours)",
-    "fixed zones": "Fixed zones",
-    "wait outside": "Wait outside",
-    "obstacle blind": "Obstacle blind",
-    "check each trip": "Check each trip",
-    "separated": "Separated arms (2 m apart)",
+    'joint schedule': 'Joint schedule (ours)',
+    'take turns': 'Take turns (ours)',
+    'fixed zones': 'Fixed zones',
+    'wait outside': 'Wait outside',
+    'obstacle blind': 'Obstacle blind',
+    'check each trip': 'Check each trip',
+    'separated': 'Separated arms (2 m apart)',
 }
 KEYS = {  # macro names (letters only)
-    "joint schedule": "Js",
-    "take turns": "Tt",
-    "fixed zones": "Fz",
-    "wait outside": "Wo",
-    "obstacle blind": "Ob",
-    "check each trip": "Ce",
-    "separated": "Sep",
+    'joint schedule': 'Js',
+    'take turns': 'Tt',
+    'fixed zones': 'Fz',
+    'wait outside': 'Wo',
+    'obstacle blind': 'Ob',
+    'check each trip': 'Ce',
+    'separated': 'Sep',
 }
-SPEED_KEY = {0.015: "Slow", 0.03: "Fast"}
+SPEED_KEY = {0.015: 'Slow', 0.03: 'Fast'}
 
 
 def style(ax):
+    """
+    Give an axis the paper style: no frame except the x axis, light grid.
+    """
     ax.tick_params(colors=INK_2, labelsize=7, length=0)
-    for side in ("top", "right", "left"):
+    for side in ('top', 'right', 'left'):
         ax.spines[side].set_visible(False)
-    ax.spines["bottom"].set_color(AXIS)
-    ax.spines["bottom"].set_linewidth(0.6)
-    ax.grid(axis="x", color=GRID, linewidth=0.6)
+    ax.spines['bottom'].set_color(AXIS)
+    ax.spines['bottom'].set_linewidth(0.6)
+    ax.grid(axis='x', color=GRID, linewidth=0.6)
     ax.set_axisbelow(True)
 
 
 def setup():
+    """
+    Set the fonts and sizes the paper figures use.
+    """
     plt.rcParams.update(
         {
-            "font.family": "sans-serif",
-            "font.sans-serif": ["Liberation Sans", "DejaVu Sans"],
-            "font.size": 7.5,
-            "axes.labelcolor": INK_2,
-            "text.color": INK,
-            "pdf.fonttype": 42,  # embed TrueType: text stays text in the PDF
+            'font.family': 'sans-serif',
+            'font.sans-serif': ['Liberation Sans', 'DejaVu Sans'],
+            'font.size': 7.5,
+            'axes.labelcolor': INK_2,
+            'text.color': INK,
+            'pdf.fonttype': 42,  # embed TrueType: text stays text in the PDF
         }
     )
 
@@ -98,49 +105,64 @@ def setup():
 
 
 class Numbers:
-    """Collects the numbers the text quotes, as LaTeX macros."""
+    """
+    Collects the numbers the text quotes, as LaTeX macros.
+    """
 
     def __init__(self):
         self.lines = []
 
     def add(self, name, value, digits=1):
+        """
+        Add the macro \name holding value, rounded to digits decimals.
+        """
         if isinstance(value, str):
             text = value
         elif value is None or np.isnan(value):
-            text = "--"
+            text = '--'
         else:
-            text = f"{value:.{digits}f}"
-        self.lines.append(f"\\newcommand{{\\{name}}}{{{text}}}")
+            text = f'{value:.{digits}f}'
+        self.lines.append(f'\\newcommand{{\\{name}}}{{{text}}}')
 
     def write(self, path):
+        """
+        Write every macro to path, after a note that the file is generated.
+        """
         head = "% Made by scripts/make_figures.py from the sweep's records. Do not edit.\n"
-        path.write_text(head + "\n".join(self.lines) + "\n")
+        path.write_text(head + '\n'.join(self.lines) + '\n')
 
 
 def by_key(records):
-    return {(r["job"]["method"], r["job"]["speed"], r["job"]["row_seed"]): r for r in records}
+    """
+    Index records by (method, speed, row seed).
+    """
+    return {(r['job']['method'], r['job']['speed'], r['job']['row_seed']): r for r in records}
 
 
 def per_method(main, separated):
-    """{method: {speed: [records by row]}}; separated arms as their own 'method'."""
+    """
+    {method: {speed: [records by row]}}; separated arms as their own 'method'.
+    """
     out = {}
     for r in main:
-        out.setdefault(r["job"]["method"], {}).setdefault(r["job"]["speed"], []).append(r)
+        out.setdefault(r['job']['method'], {}).setdefault(r['job']['speed'], []).append(r)
     for r in separated:
-        out.setdefault("separated", {}).setdefault(r["job"]["speed"], []).append(r)
+        out.setdefault('separated', {}).setdefault(r['job']['speed'], []).append(r)
     for speeds in out.values():
         for v in speeds:
-            speeds[v].sort(key=lambda r: r["job"]["row_seed"])
+            speeds[v].sort(key=lambda r: r['job']['row_seed'])
     return out
 
 
 def paired(a, b):
-    """Row by row a - b in apples per minute: (mean, half width, rows where a is higher)."""
-    rows_b = {r["job"]["row_seed"]: r for r in b}
+    """
+    Row by row a - b in apples per minute: (mean, half width, rows where a is higher).
+    """
+    rows_b = {r['job']['row_seed']: r for r in b}
     d = [
-        rates(r).apples_per_minute - rates(rows_b[r["job"]["row_seed"]]).apples_per_minute
+        rates(r).apples_per_minute - rates(rows_b[r['job']['row_seed']]).apples_per_minute
         for r in a
-        if r["job"]["row_seed"] in rows_b
+        if r['job']['row_seed'] in rows_b
     ]
     mean, half = interval(d)
     return mean, half, sum(x > 0 for x in d), len(d)
@@ -150,8 +172,10 @@ def paired(a, b):
 
 
 def dot_rows(ax, rows, data, speeds):
-    """One row per entry: for each speed a marker at the mean and a thin line over its 95%
-    interval. data[label][speed] = (mean, half); hollow=True draws the marker hollow."""
+    """
+    One row per entry: for each speed a marker at the mean and a thin line over its 95%
+    interval. data[label][speed] = (mean, half); hollow=True draws the marker hollow.
+    """
     offsets = {v: d for v, d in zip(speeds, (-0.14, 0.14), strict=True)}
     for i, (label, hollow) in enumerate(rows):
         y = len(rows) - 1 - i
@@ -162,16 +186,16 @@ def dot_rows(ax, rows, data, speeds):
             st = SPEED_STYLE[v]
             yy = y + offsets[v]
             if not np.isnan(half):
-                ax.plot([mean - half, mean + half], [yy, yy], color=st["color"], lw=1.0)
+                ax.plot([mean - half, mean + half], [yy, yy], color=st['color'], lw=1.0)
             ax.plot(
                 mean,
                 yy,
-                marker=st["marker"],
+                marker=st['marker'],
                 markersize=4.6,
-                color=st["color"],
-                markerfacecolor="white" if hollow else st["color"],
+                color=st['color'],
+                markerfacecolor='white' if hollow else st['color'],
                 markeredgewidth=1.0,
-                linestyle="none",
+                linestyle='none',
                 zorder=3,
             )
     ax.set_yticks(range(len(rows)))
@@ -180,56 +204,60 @@ def dot_rows(ax, rows, data, speeds):
 
 
 def figure_results(groups, speeds, path):
+    """
+    Plot apples per minute by method at both speeds, with 95% intervals over rows:
+    (a) how the arms share the wall, (b) what each method knows about the branches.
+    """
     apm = {}
     for m, by_speed in groups.items():
         apm[NAMES[m]] = {
             v: interval([rates(r).apples_per_minute for r in rs]) for v, rs in by_speed.items()
         }
-    blind = groups.get("obstacle blind", {})
-    apm["Obstacle blind, as planned"] = {
+    blind = groups.get('obstacle blind', {})
+    apm['Obstacle blind, as planned'] = {
         v: interval([rates(promised(r)).apples_per_minute for r in rs]) for v, rs in blind.items()
     }
     sharing = [
         (NAMES[m], False)
-        for m in ("joint schedule", "take turns", "fixed zones", "wait outside", "separated")
+        for m in ('joint schedule', 'take turns', 'fixed zones', 'wait outside', 'separated')
     ]
     branches = [
-        (NAMES["take turns"], False),
-        (NAMES["check each trip"], False),
-        (NAMES["obstacle blind"], False),
-        ("Obstacle blind, as planned", True),
+        (NAMES['take turns'], False),
+        (NAMES['check each trip'], False),
+        (NAMES['obstacle blind'], False),
+        ('Obstacle blind, as planned', True),
     ]
     fig, axes = plt.subplots(
         2,
         1,
         figsize=(COLUMN, 2.9),
         sharex=True,
-        gridspec_kw={"height_ratios": [len(sharing), len(branches)], "hspace": 0.35},
+        gridspec_kw={'height_ratios': [len(sharing), len(branches)], 'hspace': 0.35},
     )
     for ax, rows, title in (
-        (axes[0], sharing, "(a) Sharing the wall"),
-        (axes[1], branches, "(b) Knowing the branches (all take turns)"),
+        (axes[0], sharing, '(a) Sharing the wall'),
+        (axes[1], branches, '(b) Knowing the branches (all take turns)'),
     ):
         style(ax)
         dot_rows(ax, rows, apm, speeds)
-        ax.set_title(title, loc="left", fontsize=7.5, color=INK, pad=3)
-    axes[1].set_xlabel("Apples picked per minute (middle of the row)")
+        ax.set_title(title, loc='left', fontsize=7.5, color=INK, pad=3)
+    axes[1].set_xlabel('Apples picked per minute (middle of the row)')
     axes[1].set_xlim(0, 27)
     handles = [
         Line2D(
             [],
             [],
-            color=SPEED_STYLE[v]["color"],
-            marker=SPEED_STYLE[v]["marker"],
+            color=SPEED_STYLE[v]['color'],
+            marker=SPEED_STYLE[v]['marker'],
             markersize=4.6,
             lw=1.0,
-            label=SPEED_STYLE[v]["label"],
+            label=SPEED_STYLE[v]['label'],
         )
         for v in speeds
     ]
     fig.legend(
         handles=handles,
-        loc="upper center",
+        loc='upper center',
         ncol=2,
         frameon=False,
         fontsize=6.8,
@@ -237,7 +265,7 @@ def figure_results(groups, speeds, path):
         handlelength=1.6,
         columnspacing=1.2,
     )
-    fig.savefig(path, bbox_inches="tight", pad_inches=0.02)
+    fig.savefig(path, bbox_inches='tight', pad_inches=0.02)
     plt.close(fig)
 
 
@@ -245,55 +273,59 @@ def figure_results(groups, speeds, path):
 
 
 def figure_planning(groups, path):
-    """Real planning time per decision: the median run's median (dot) and its 90th
-    percentile (end of the line), both speeds together. The simulation charges 0.3 s."""
+    """
+    Real planning time per decision: the median run's median (dot) and its 90th
+    percentile (end of the line), both speeds together. The simulation charges 0.3 s.
+    """
     order = [
-        "joint schedule",
-        "take turns",
-        "fixed zones",
-        "wait outside",
-        "obstacle blind",
-        "check each trip",
+        'joint schedule',
+        'take turns',
+        'fixed zones',
+        'wait outside',
+        'obstacle blind',
+        'check each trip',
     ]
     rows = []
     for m in order:
         rs = [r for v in groups.get(m, {}) for r in groups[m][v]]
         if rs:
-            med = float(np.median([r["plan_seconds"]["median"] for r in rs]))
-            p90 = float(np.median([r["plan_seconds"]["p90"] for r in rs]))
+            med = float(np.median([r['plan_seconds']['median'] for r in rs]))
+            p90 = float(np.median([r['plan_seconds']['p90'] for r in rs]))
             rows.append((NAMES[m], med, p90))
     fig, ax = plt.subplots(figsize=(COLUMN, 1.75))
-    color = SPEED_STYLE[0.015]["color"]
+    color = SPEED_STYLE[0.015]['color']
     for i, (_, med, p90) in enumerate(rows):
         y = len(rows) - 1 - i
         ax.plot([med, p90], [y, y], color=color, lw=1.0)
-        ax.plot(med, y, "o", markersize=4.6, color=color, zorder=3)
-        ax.plot(p90, y, "|", markersize=6, color=color, markeredgewidth=1.0)
+        ax.plot(med, y, 'o', markersize=4.6, color=color, zorder=3)
+        ax.plot(p90, y, '|', markersize=6, color=color, markeredgewidth=1.0)
     ax.axvline(0.3, color=INK_2, lw=0.8)
-    ax.text(0.33, len(rows) - 0.55, "0.3 s charged per decision", color=INK_2, fontsize=6.5)
+    ax.text(0.33, len(rows) - 0.55, '0.3 s charged per decision', color=INK_2, fontsize=6.5)
     style(ax)
     ax.set_yticks(range(len(rows)))
     ax.set_yticklabels([name for name, _, _ in rows][::-1], color=INK)
     ax.set_ylim(-0.6, len(rows) - 0.2)
-    ax.set_xscale("log")
+    ax.set_xscale('log')
     ax.set_xticks([0.1, 0.3, 1, 3, 10, 30])
-    ax.set_xticklabels(["0.1", "0.3", "1", "3", "10", "30"])
-    ax.set_xlabel("Real planning time per decision (s): median and 90th percentile")
-    fig.savefig(path, bbox_inches="tight", pad_inches=0.02)
+    ax.set_xticklabels(['0.1', '0.3', '1', '3', '10', '30'])
+    ax.set_xlabel('Real planning time per decision (s): median and 90th percentile')
+    fig.savefig(path, bbox_inches='tight', pad_inches=0.02)
     plt.close(fig)
     return rows
 
 
 # ------------------------------------------------------------------ figure: pick windows
 
-BLIND = "#b4b4b4"  # neutral grey: the reference without branches, not a second series
-APPROACH = ("straight", "up", "down", "forward", "back")
+BLIND = '#b4b4b4'  # neutral grey: the reference without branches, not a second series
+APPROACH = ('straight', 'up', 'down', 'forward', 'back')
 
 
 def figure_windows(row, path, arm=0, n_apples=18):
-    """(a) A stretch of one sweep row: each apple's windows without branches (grey) and its
-    pick windows (blue), for the front arm. (b) One apple of it, mode by mode."""
-    w, _ = windows_for(Job("joint schedule", row, 0.015, row_length=ROW_LENGTH))
+    """
+    (a) A stretch of one sweep row: each apple's windows without branches (grey) and its
+    pick windows (blue), for the front arm. (b) One apple of it, mode by mode.
+    """
+    w, _ = windows_for(Job('joint schedule', row, 0.015, row_length=ROW_LENGTH))
     xs = np.array(
         [
             w.union(a, arm, obstacles=False)[0][0] if w.union(a, arm, False) else np.inf
@@ -336,9 +368,9 @@ def figure_windows(row, path, arm=0, n_apples=18):
         key=lambda a: (closed_modes(a)[0], -a),
     )
     fig, axes = plt.subplots(
-        2, 1, figsize=(COLUMN, 3.3), gridspec_kw={"height_ratios": [1.15, 1], "hspace": 0.55}
+        2, 1, figsize=(COLUMN, 3.3), gridspec_kw={'height_ratios': [1.15, 1], 'hspace': 0.55}
     )
-    blue = SPEED_STYLE[0.015]["color"]
+    blue = SPEED_STYLE[0.015]['color']
     ax = axes[0]
     for i, a in enumerate(stretch):
         y = len(stretch) - 1 - i
@@ -349,19 +381,19 @@ def figure_windows(row, path, arm=0, n_apples=18):
         if a == focus:
             end_x = max(hi for _, hi in w.union(a, arm, obstacles=False))
             ax.annotate(
-                "(b)",
+                '(b)',
                 xy=(end_x, y),
                 xytext=(4, 0),
-                textcoords="offset points",
-                va="center",
+                textcoords='offset points',
+                va='center',
                 fontsize=6.5,
                 color=INK,
             )
     style(ax)
     ax.set_yticks([])
-    ax.set_ylabel(f"{len(stretch)} apples, in order", fontsize=7)
-    ax.set_xlabel("Vehicle position along the row (m)")
-    ax.set_title("(a) Front arm, a stretch of one row", loc="left", fontsize=7.5, pad=3)
+    ax.set_ylabel(f'{len(stretch)} apples, in order', fontsize=7)
+    ax.set_xlabel('Vehicle position along the row (m)')
+    ax.set_title('(a) Front arm, a stretch of one row', loc='left', fontsize=7.5, pad=3)
 
     # (b) One row per approach direction; inside it a thin lane per arm posture.
     ax = axes[1]
@@ -389,27 +421,27 @@ def figure_windows(row, path, arm=0, n_apples=18):
     ax.set_ylim(-0.6, len(directions) - 0.4)
     closed, total = closed_modes(focus)
     ax.set_title(
-        f"(b) One apple: branches close {closed} of its {total} modes",
-        loc="left",
+        f'(b) One apple: branches close {closed} of its {total} modes',
+        loc='left',
         fontsize=7.5,
         pad=3,
     )
-    ax.set_ylabel("approach (lanes: posture)", fontsize=7)
-    ax.set_xlabel("Vehicle position along the row (m)")
+    ax.set_ylabel('approach (lanes: posture)', fontsize=7)
+    ax.set_xlabel('Vehicle position along the row (m)')
     handles = [
-        plt.Rectangle((0, 0), 1, 1, color=BLIND, label="without branches"),
-        plt.Rectangle((0, 0), 1, 1, color=SPEED_STYLE[0.015]["color"], label="pick window"),
+        plt.Rectangle((0, 0), 1, 1, color=BLIND, label='without branches'),
+        plt.Rectangle((0, 0), 1, 1, color=SPEED_STYLE[0.015]['color'], label='pick window'),
     ]
     fig.legend(
         handles=handles,
-        loc="upper center",
+        loc='upper center',
         ncol=2,
         frameon=False,
         fontsize=6.8,
         bbox_to_anchor=(0.55, 1.03),
         handlelength=1.2,
     )
-    fig.savefig(path, bbox_inches="tight", pad_inches=0.02)
+    fig.savefig(path, bbox_inches='tight', pad_inches=0.02)
     plt.close(fig)
     return stretch, focus, closed, total
 
@@ -418,32 +450,39 @@ def figure_windows(row, path, arm=0, n_apples=18):
 
 
 def fmt(mean, half, digits=1):
+    """
+    Format a mean and its 95% half width for a LaTeX table cell.
+    """
     if np.isnan(mean):
-        return "--"
+        return '--'
     if np.isnan(half):
-        return f"{mean:.{digits}f}"
-    return f"{mean:.{digits}f} $\\pm$ {half:.{digits}f}"
+        return f'{mean:.{digits}f}'
+    return f'{mean:.{digits}f} $\\pm$ {half:.{digits}f}'
 
 
 def table_results(groups, stop_go, speeds, path, nums):
+    """
+    Write the results table: every method at both speeds, then separated arms and
+    stopping to pick, and add the numbers the text quotes from it.
+    """
     order = [
-        "joint schedule",
-        "take turns",
-        "fixed zones",
-        "wait outside",
-        "check each trip",
-        "obstacle blind",
-        "separated",
+        'joint schedule',
+        'take turns',
+        'fixed zones',
+        'wait outside',
+        'check each trip',
+        'obstacle blind',
+        'separated',
     ]
     lines = [
-        r"\begin{tabular}{@{}l" + "rrr" * len(speeds) + "@{}}",
-        r"\toprule",
-        " & "
-        + " & ".join(f"\\multicolumn{{3}}{{c}}{{{SPEED_STYLE[v]['label']}}}" for v in speeds)
-        + r" \\",
-        "".join(f"\\cmidrule(lr){{{2 + 3 * k}-{4 + 3 * k}}}" for k in range(len(speeds))),
-        "Method & " + " & ".join(["Apples/min & Picked & Waiting"] * len(speeds)) + r" \\",
-        r"\midrule",
+        r'\begin{tabular}{@{}l' + 'rrr' * len(speeds) + '@{}}',
+        r'\toprule',
+        ' & '
+        + ' & '.join(f'\\multicolumn{{3}}{{c}}{{{SPEED_STYLE[v]["label"]}}}' for v in speeds)
+        + r' \\',
+        ''.join(f'\\cmidrule(lr){{{2 + 3 * k}-{4 + 3 * k}}}' for k in range(len(speeds))),
+        'Method & ' + ' & '.join(['Apples/min & Picked & Waiting'] * len(speeds)) + r' \\',
+        r'\midrule',
     ]
     for m in order:
         if m not in groups:
@@ -454,49 +493,51 @@ def table_results(groups, stop_go, speeds, path, nums):
             apm = interval([rates(r).apples_per_minute for r in rs])
             share = np.mean([rates(r).picked_share for r in rs]) * 100
             wait = np.mean([waiting_share(r) for r in rs]) * 100
-            cells += [fmt(*apm), f"{share:.0f}\\%", f"{wait:.1f}\\%"]
+            cells += [fmt(*apm), f'{share:.0f}\\%', f'{wait:.1f}\\%']
             k = KEYS[m] + SPEED_KEY[v]
-            nums.add(f"Apm{k}", apm[0])
-            nums.add(f"ApmCi{k}", apm[1])
-            nums.add(f"Share{k}", share, 0)
-            nums.add(f"Wait{k}", wait, 1)
-        if m == "separated":
-            lines.append(r"\midrule")
-        lines.append(f"{NAMES[m]} & " + " & ".join(cells) + r" \\")
-    lines.append(r"\midrule")
+            nums.add(f'Apm{k}', apm[0])
+            nums.add(f'ApmCi{k}', apm[1])
+            nums.add(f'Share{k}', share, 0)
+            nums.add(f'Wait{k}', wait, 1)
+        if m == 'separated':
+            lines.append(r'\midrule')
+        lines.append(f'{NAMES[m]} & ' + ' & '.join(cells) + r' \\')
+    lines.append(r'\midrule')
     lines.append(
-        r"\multicolumn{" + str(1 + 3 * len(speeds)) + r"}{@{}l}{Stopping to pick "
-        r"(stops every 2.99\,m; average speed in brackets)} \\"
+        r'\multicolumn{' + str(1 + 3 * len(speeds)) + r'}{@{}l}{Stopping to pick '
+        r'(stops every 2.99\,m; average speed in brackets)} \\'
     )
-    for m in ("joint schedule", "fixed zones", "wait outside", "obstacle blind"):
-        rs = [r for r in stop_go if r["job"]["method"] == m]
+    for m in ('joint schedule', 'fixed zones', 'wait outside', 'obstacle blind'):
+        rs = [r for r in stop_go if r['job']['method'] == m]
         if not rs:
             continue
         apm = interval([rates(r).apples_per_minute for r in rs])
         share = np.mean([rates(r).picked_share for r in rs]) * 100
         speed = np.mean([rates(r).metres_per_minute / 60 * 100 for r in rs])
         wait = np.mean([waiting_share(r) for r in rs]) * 100
-        name = NAMES[m] + (" / take turns" if m == "joint schedule" else "")
+        name = NAMES[m] + (' / take turns' if m == 'joint schedule' else '')
         lines.append(
-            f"\\quad {name} ({speed:.2f}\\,cm/s) & {fmt(*apm)} & {share:.0f}\\% & "
-            f"{wait:.1f}\\% & & & \\\\"
+            f'\\quad {name} ({speed:.2f}\\,cm/s) & {fmt(*apm)} & {share:.0f}\\% & '
+            f'{wait:.1f}\\% & & & \\\\'
         )
-        k = KEYS[m] + "Stops"
-        nums.add(f"Apm{k}", apm[0])
-        nums.add(f"Share{k}", share, 0)
-        nums.add(f"Speed{k}", speed, 2)
-    lines += [r"\bottomrule", r"\end{tabular}"]
-    path.write_text("\n".join(lines) + "\n")
+        k = KEYS[m] + 'Stops'
+        nums.add(f'Apm{k}', apm[0])
+        nums.add(f'Share{k}', share, 0)
+        nums.add(f'Speed{k}', speed, 2)
+    lines += [r'\bottomrule', r'\end{tabular}']
+    path.write_text('\n'.join(lines) + '\n')
 
 
 def window_stats(rows, nums, path):
-    """How branches change the pick windows of the sweep's rows (3 arms, 0.8 m apart):
-    per apple, and per mode (one approach direction and arm posture)."""
+    """
+    How branches change the pick windows of the sweep's rows (3 arms, 0.8 m apart):
+    per apple, and per mode (one approach direction and arm posture).
+    """
     apples = reachable = blind_reach = blocked = shrunk = split = 0
     modes_open, modes_closed, modes_split = 0, 0, 0
     closed_share, union_lost = [], []
     for row in rows:
-        job = Job("joint schedule", row, 0.015, row_length=ROW_LENGTH)
+        job = Job('joint schedule', row, 0.015, row_length=ROW_LENGTH)
         w, _ = windows_for(job)
         s = w.summary()
         apples += s.n_apples
@@ -534,81 +575,83 @@ def window_stats(rows, nums, path):
                     union_lost.append(1 - aware_len / blind_len)
     pct = lambda a, b: 100.0 * a / b  # noqa: E731
     stats = {
-        "apples": apples,
-        "blocked": pct(blocked, blind_reach),
-        "shrunk": pct(shrunk, blind_reach),
-        "split": pct(split, blind_reach),
-        "modes_closed": pct(modes_closed, modes_open + modes_closed),
-        "modes_split": pct(modes_split, modes_open + modes_closed),
-        "closed_median": 100 * float(np.median(closed_share)),
-        "lost_median": 100 * float(np.median(union_lost)),
+        'apples': apples,
+        'blocked': pct(blocked, blind_reach),
+        'shrunk': pct(shrunk, blind_reach),
+        'split': pct(split, blind_reach),
+        'modes_closed': pct(modes_closed, modes_open + modes_closed),
+        'modes_split': pct(modes_split, modes_open + modes_closed),
+        'closed_median': 100 * float(np.median(closed_share)),
+        'lost_median': 100 * float(np.median(union_lost)),
     }
-    nums.add("WinApples", str(apples))
-    nums.add("WinBlocked", stats["blocked"], 0)
-    nums.add("WinShrunk", stats["shrunk"], 0)
-    nums.add("WinSplit", stats["split"], 0)
-    nums.add("WinModesClosed", stats["modes_closed"], 0)
-    nums.add("WinModesSplit", stats["modes_split"], 0)
-    nums.add("WinAffected", str(len(closed_share)))
-    nums.add("WinClosedMedian", stats["closed_median"], 0)
-    nums.add("WinLostMedian", stats["lost_median"], 0)
+    nums.add('WinApples', str(apples))
+    nums.add('WinBlocked', stats['blocked'], 0)
+    nums.add('WinShrunk', stats['shrunk'], 0)
+    nums.add('WinSplit', stats['split'], 0)
+    nums.add('WinModesClosed', stats['modes_closed'], 0)
+    nums.add('WinModesSplit', stats['modes_split'], 0)
+    nums.add('WinAffected', str(len(closed_share)))
+    nums.add('WinClosedMedian', stats['closed_median'], 0)
+    nums.add('WinLostMedian', stats['lost_median'], 0)
     lines = [
-        r"\begin{tabular}{@{}lr@{}}",
-        r"\toprule",
-        r"Apples an arm could reach without branches & " + str(blind_reach) + r" \\",
-        r"\midrule",
-        f"Blocked for every arm & {stats['blocked']:.0f}\\% \\\\",
-        f"Window shortened (some arm) & {stats['shrunk']:.0f}\\% \\\\",
-        f"Window split in two or more (some arm) & {stats['split']:.0f}\\% \\\\",
-        r"\midrule",
-        f"Modes closed by branches & {stats['modes_closed']:.0f}\\% \\\\",
-        f"Modes split by branches & {stats['modes_split']:.0f}\\% \\\\",
-        r"\multicolumn{2}{@{}l}{Apples still reachable with some mode closed ("
+        r'\begin{tabular}{@{}lr@{}}',
+        r'\toprule',
+        r'Apples an arm could reach without branches & ' + str(blind_reach) + r' \\',
+        r'\midrule',
+        f'Blocked for every arm & {stats["blocked"]:.0f}\\% \\\\',
+        f'Window shortened (some arm) & {stats["shrunk"]:.0f}\\% \\\\',
+        f'Window split in two or more (some arm) & {stats["split"]:.0f}\\% \\\\',
+        r'\midrule',
+        f'Modes closed by branches & {stats["modes_closed"]:.0f}\\% \\\\',
+        f'Modes split by branches & {stats["modes_split"]:.0f}\\% \\\\',
+        r'\multicolumn{2}{@{}l}{Apples still reachable with some mode closed ('
         + str(len(closed_share))
-        + r"), median:} \\",
-        f"\\quad modes closed & {stats['closed_median']:.0f}\\% \\\\",
-        f"\\quad window length lost & {stats['lost_median']:.0f}\\% \\\\",
-        r"\bottomrule",
-        r"\end{tabular}",
+        + r'), median:} \\',
+        f'\\quad modes closed & {stats["closed_median"]:.0f}\\% \\\\',
+        f'\\quad window length lost & {stats["lost_median"]:.0f}\\% \\\\',
+        r'\bottomrule',
+        r'\end{tabular}',
     ]
-    path.write_text("\n".join(lines) + "\n")
+    path.write_text('\n'.join(lines) + '\n')
     return stats
 
 
 def mode_use(groups, nums):
-    """How the methods with pick windows get apples the branches get in the way of: in
+    """
+    How the methods with pick windows get apples the branches get in the way of: in
     another approach when branches close the straight-on one at that moment, in the later
     part of a window branches split, or by an arm behind when branches block an arm in
-    front of it."""
+    front of it.
+    """
     out = {}
     windows = {}
-    for m in ("joint schedule", "take turns"):
+    for m in ('joint schedule', 'take turns'):
         picks = not_straight = straight_closed = later_piece = left_back = 0
         for rs in groups.get(m, {}).values():
             for r in rs:
-                row = r["job"]["row_seed"]
+                row = r['job']['row_seed']
                 if row not in windows:
                     windows[row], _ = windows_for(
-                        Job("joint schedule", row, 0.015, row_length=ROW_LENGTH)
+                        Job('joint schedule', row, 0.015, row_length=ROW_LENGTH)
                     )
                 w = windows[row]
-                veh = r["vehicle"]
-                for p in r["picks"]:
-                    if p["outcome"] != "picked":
+                veh = r['vehicle']
+                for p in r['picks']:
+                    if p['outcome'] != 'picked':
                         continue
                     picks += 1
-                    not_straight += p["direction"] != 0
-                    x = veh["x0"] + veh["speed"] * p["t_contact"]
-                    mode = (p["direction"], p["branch"])
+                    not_straight += p['direction'] != 0
+                    x = veh['x0'] + veh['speed'] * p['t_contact']
+                    mode = (p['direction'], p['branch'])
                     # The mode's window without branches that the cup landed in, and the
                     # pieces the branches left of it: landing after the first piece is
                     # using the later part of a split window.
-                    for b in w.windows(p["apple"], p["arm"], obstacles=False):
+                    for b in w.windows(p['apple'], p['arm'], obstacles=False):
                         if (b.direction, b.branch) != mode or not b.start <= x <= b.end:
                             continue
                         pieces = sorted(
                             (a.start, a.end)
-                            for a in w.windows(p["apple"], p["arm"])
+                            for a in w.windows(p['apple'], p['arm'])
                             if (a.direction, a.branch) == mode
                             and a.end > b.start
                             and a.start < b.end
@@ -619,13 +662,13 @@ def mode_use(groups, nums):
                     def straight(obstacles, p=p, x=x, w=w):
                         return any(
                             a.direction == 0 and a.start <= x <= a.end
-                            for a in w.windows(p["apple"], p["arm"], obstacles=obstacles)
+                            for a in w.windows(p['apple'], p['arm'], obstacles=obstacles)
                         )
 
                     straight_closed += straight(False) and not straight(True)
                     left_back += any(
-                        w.windows(p["apple"], a, obstacles=False) and not w.windows(p["apple"], a)
-                        for a in range(p["arm"])
+                        w.windows(p['apple'], a, obstacles=False) and not w.windows(p['apple'], a)
+                        for a in range(p['arm'])
                     )
         out[m] = dict(
             picks=picks,
@@ -635,10 +678,10 @@ def mode_use(groups, nums):
             left_back=100 * left_back / picks,
         )
         k = KEYS[m]
-        nums.add(f"Modes{k}NotStraight", out[m]["not_straight"], 0)
-        nums.add(f"Modes{k}StraightClosed", out[m]["straight_closed"], 1)
-        nums.add(f"Modes{k}LaterPiece", out[m]["later_piece"], 1)
-        nums.add(f"Modes{k}LeftBack", out[m]["left_back"], 0)
+        nums.add(f'Modes{k}NotStraight', out[m]['not_straight'], 0)
+        nums.add(f'Modes{k}StraightClosed', out[m]['straight_closed'], 1)
+        nums.add(f'Modes{k}LaterPiece', out[m]['later_piece'], 1)
+        nums.add(f'Modes{k}LeftBack', out[m]['left_back'], 0)
     return out
 
 
@@ -646,90 +689,93 @@ def mode_use(groups, nums):
 
 
 def main():
+    """
+    Make every figure, table and quoted number of the paper from the records.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--no-render", action="store_true", help="skip the MuJoCo pictures")
+    parser.add_argument('--no-render', action='store_true', help='skip the MuJoCo pictures')
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     setup()
-    main_records, errors = load("main")
-    stop_go, sg_errors = load("stop-and-go")
-    separated, sep_errors = load("separated")
+    main_records, errors = load('main')
+    stop_go, sg_errors = load('stop-and-go')
+    separated, sep_errors = load('separated')
     if errors or sg_errors or sep_errors:
-        sys.exit(f"failed runs: {errors + sg_errors + sep_errors}")
-    main_records = [r for r in main_records if r["job"]["vehicle"] == "continuous"]
+        sys.exit(f'failed runs: {errors + sg_errors + sep_errors}')
+    main_records = [r for r in main_records if r['job']['vehicle'] == 'continuous']
     groups = per_method(main_records, separated)
-    speeds = sorted({r["job"]["speed"] for r in main_records})
-    rows = sorted({r["job"]["row_seed"] for r in main_records})
+    speeds = sorted({r['job']['speed'] for r in main_records})
+    rows = sorted({r['job']['row_seed'] for r in main_records})
     nums = Numbers()
-    nums.add("Rows", str(len(rows)))
-    nums.add("Runs", str(len(main_records) + len(stop_go) + len(separated)))
+    nums.add('Rows', str(len(rows)))
+    nums.add('Runs', str(len(main_records) + len(stop_go) + len(separated)))
 
-    figure_results(groups, speeds, OUT / "results.pdf")
-    planning = figure_planning(groups, OUT / "planning.pdf")
+    figure_results(groups, speeds, OUT / 'results.pdf')
+    planning = figure_planning(groups, OUT / 'planning.pdf')
     for name, med, p90 in planning:
         key = next(KEYS[m] for m, n in NAMES.items() if n == name)
-        nums.add(f"Plan{key}", med, 2)
-        nums.add(f"PlanNinety{key}", p90, 1)
-    table_results(groups, stop_go, speeds, OUT / "table_results.tex", nums)
+        nums.add(f'Plan{key}', med, 2)
+        nums.add(f'PlanNinety{key}', p90, 1)
+    table_results(groups, stop_go, speeds, OUT / 'table_results.tex', nums)
 
     # Paired comparisons the text quotes.
     fz_rows = 0  # rows (at either speed) where the joint schedule beats fixed zones
     for v in speeds:
         s = SPEED_KEY[v]
-        for m in ("take turns", "fixed zones", "wait outside", "check each trip"):
-            mean, half, better, n = paired(groups["joint schedule"][v], groups[m][v])
-            nums.add(f"JsOver{KEYS[m]}{s}", mean)
-            nums.add(f"JsOver{KEYS[m]}Ci{s}", half)
-            nums.add(f"JsOver{KEYS[m]}Rows{s}", str(better))
-            fz_rows += better if m == "fixed zones" else 0
-        for m in ("check each trip", "obstacle blind"):
-            mean, half, better, n = paired(groups["take turns"][v], groups[m][v])
-            nums.add(f"TtOver{KEYS[m]}{s}", mean)
-            nums.add(f"TtOver{KEYS[m]}Ci{s}", half)
-            nums.add(f"TtOver{KEYS[m]}Rows{s}", str(better))
+        for m in ('take turns', 'fixed zones', 'wait outside', 'check each trip'):
+            mean, half, better, n = paired(groups['joint schedule'][v], groups[m][v])
+            nums.add(f'JsOver{KEYS[m]}{s}', mean)
+            nums.add(f'JsOver{KEYS[m]}Ci{s}', half)
+            nums.add(f'JsOver{KEYS[m]}Rows{s}', str(better))
+            fz_rows += better if m == 'fixed zones' else 0
+        for m in ('check each trip', 'obstacle blind'):
+            mean, half, better, n = paired(groups['take turns'][v], groups[m][v])
+            nums.add(f'TtOver{KEYS[m]}{s}', mean)
+            nums.add(f'TtOver{KEYS[m]}Ci{s}', half)
+            nums.add(f'TtOver{KEYS[m]}Rows{s}', str(better))
         # The other way round as well, so the text can say "check each trip is ahead on ...".
-        mean, half, better, n = paired(groups["check each trip"][v], groups["take turns"][v])
-        nums.add(f"CeOverTt{s}", mean)
-        nums.add(f"CeOverTtRows{s}", str(better))
-        mean, half, better, n = paired(groups["separated"][v], groups["joint schedule"][v])
-        nums.add(f"SepOverJs{s}", mean)
-        nums.add(f"SepOverJsCi{s}", half)
-        nums.add(f"SepOverJsRows{s}", str(better))
-        blind = groups["obstacle blind"][v]
+        mean, half, better, n = paired(groups['check each trip'][v], groups['take turns'][v])
+        nums.add(f'CeOverTt{s}', mean)
+        nums.add(f'CeOverTtRows{s}', str(better))
+        mean, half, better, n = paired(groups['separated'][v], groups['joint schedule'][v])
+        nums.add(f'SepOverJs{s}', mean)
+        nums.add(f'SepOverJsCi{s}', half)
+        nums.add(f'SepOverJsRows{s}', str(better))
+        blind = groups['obstacle blind'][v]
         planned = np.mean([rates(promised(r)).apples_per_minute for r in blind])
         real = np.mean([rates(r).apples_per_minute for r in blind])
-        nums.add(f"ObPlanned{s}", planned)
-        nums.add(f"ObDelivered{s}", 100 * real / planned, 0)
-        failed = sum(p["outcome"] in FAILED for r in blind for p in r["picks"])
-        nums.add(f"ObFailedPerRun{s}", failed / len(blind), 0)
-        touches = np.mean([r["summary"].get("hits", 0) for r in blind])
-        nums.add(f"ObTouchesPerRun{s}", touches, 0)
-    nums.add("JsOverFzRowsBoth", str(fz_rows))
-    nums.add("RunsBoth", str(len(rows) * len(speeds)))  # one run per row and speed
+        nums.add(f'ObPlanned{s}', planned)
+        nums.add(f'ObDelivered{s}', 100 * real / planned, 0)
+        failed = sum(p['outcome'] in FAILED for r in blind for p in r['picks'])
+        nums.add(f'ObFailedPerRun{s}', failed / len(blind), 0)
+        touches = np.mean([r['summary'].get('hits', 0) for r in blind])
+        nums.add(f'ObTouchesPerRun{s}', touches, 0)
+    nums.add('JsOverFzRowsBoth', str(fz_rows))
+    nums.add('RunsBoth', str(len(rows) * len(speeds)))  # one run per row and speed
     gaps = {
-        m: min(float(r["summary"]["closest arm gap"]) for v in g for r in g[v])
+        m: min(float(r['summary']['closest arm gap']) for v in g for r in g[v])
         for m, g in groups.items()
     }
-    nums.add("ClosestGapOverlapping", 100 * min(g for m, g in gaps.items() if m != "separated"))
-    nums.add("ClosestGapSeparated", 100 * gaps["separated"])
+    nums.add('ClosestGapOverlapping', 100 * min(g for m, g in gaps.items() if m != 'separated'))
+    nums.add('ClosestGapSeparated', 100 * gaps['separated'])
 
-    windows = window_stats(rows, nums, OUT / "table_windows.tex")
+    windows = window_stats(rows, nums, OUT / 'table_windows.tex')
     modes = mode_use(groups, nums)
-    stretch, focus, closed, total = figure_windows(rows[0], OUT / "windows.pdf")
-    nums.add("FigWindowsClosed", str(closed))
-    nums.add("FigWindowsModes", str(total))
-    nums.write(OUT / "numbers.tex")
+    stretch, focus, closed, total = figure_windows(rows[0], OUT / 'windows.pdf')
+    nums.add('FigWindowsClosed', str(closed))
+    nums.add('FigWindowsModes', str(total))
+    nums.write(OUT / 'numbers.tex')
     scripts = Path(__file__).parent
     if not args.no_render:
-        render = [sys.executable, scripts / "render_scene.py", "--arms", "3"]
-        subprocess.run([*render, "--out", OUT / "scene.png"], check=True)
+        render = [sys.executable, scripts / 'render_scene.py', '--arms', '3']
+        subprocess.run([*render, '--out', OUT / 'scene.png'], check=True)
         # A test run of the joint schedule, rerun and cached (about 45 min the first time).
-        frames = [sys.executable, scripts / "render_frames.py", "--out", OUT / "frames.png"]
+        frames = [sys.executable, scripts / 'render_frames.py', '--out', OUT / 'frames.png']
         subprocess.run(frames, check=True)
-    print(f"figures and tables in {OUT}")
-    print("pick windows:", {k: round(v, 1) for k, v in windows.items()})
-    print("mode use:", modes)
+    print(f'figures and tables in {OUT}')
+    print('pick windows:', {k: round(v, 1) for k, v in windows.items()})
+    print('mode use:', modes)
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()

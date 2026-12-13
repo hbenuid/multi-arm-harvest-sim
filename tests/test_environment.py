@@ -1,4 +1,5 @@
-"""Checks that every library the project relies on works, not just that it imports.
+"""
+Checks that every library the project relies on works, not just that it imports.
 
 If one of these fails after an upgrade, fix it before trusting any result.
 """
@@ -12,19 +13,19 @@ from hypothesis import strategies as st
 from harvest.paths import UR5E_SCENE_XML, UR5E_XML
 
 UR5E_JOINTS = [
-    "shoulder_pan_joint",
-    "shoulder_lift_joint",
-    "elbow_joint",
-    "wrist_1_joint",
-    "wrist_2_joint",
-    "wrist_3_joint",
+    'shoulder_pan_joint',
+    'shoulder_lift_joint',
+    'elbow_joint',
+    'wrist_1_joint',
+    'wrist_2_joint',
+    'wrist_3_joint',
 ]
 
 
 # ---------------------------------------------------------------- MuJoCo + UR5e
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope='module')
 def ur5e_model():
     return mujoco.MjModel.from_xml_path(str(UR5E_XML))
 
@@ -96,7 +97,7 @@ def test_toppra_timing_respects_joint_limits():
     import toppra.algorithm as algo
     import toppra.constraint as constraint
 
-    ta.setup_logging("WARNING")
+    ta.setup_logging('WARNING')
     waypoints = np.array([[0, 0, 0, 0, 0, 0], [1, 0.5, -0.5, 0.2, 0, 1], [1.5, 1, 0, 0, 0.5, 0]])
     path = ta.SplineInterpolator(np.linspace(0, 1, len(waypoints)), waypoints)
     vmax, amax = np.full(6, np.pi), np.full(6, 8.0)
@@ -106,7 +107,7 @@ def test_toppra_timing_respects_joint_limits():
             constraint.JointAccelerationConstraint(np.column_stack([-amax, amax])),
         ],
         path,
-        parametrizer="ParametrizeConstAccel",
+        parametrizer='ParametrizeConstAccel',
     )
     trajectory = instance.compute_trajectory()
     assert trajectory is not None and trajectory.duration > 0

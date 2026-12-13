@@ -1,4 +1,5 @@
-"""End-to-end tests of one arm harvesting a short row (through the same loop as two arms).
+"""
+End-to-end tests of one arm harvesting a short row (through the same loop as two arms).
 
 The run is checked as a whole, independently of how it was planned: one continuous motion
 within the joint limits, nothing ever closer than allowed to the moving row (replayed here
@@ -20,13 +21,13 @@ from harvest.windows import compute_windows
 SETTINGS = RunSettings(speed=0.03, seed=4)
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope='module')
 def setup():
     scene = build_scene(generate_row(RowConfig(length=0.6), seed=4), arms=[0])
     return scene, compute_windows(scene)
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope='module')
 def run(setup):
     scene, windows = setup
     return run_single_arm(scene, windows, settings=SETTINGS)
@@ -34,12 +35,12 @@ def run(setup):
 
 def test_the_run_picks_apples_and_accounts_for_every_one(run):
     s = run.summary()
-    assert s["picked"] > 0
+    assert s['picked'] > 0
     attempted = {p.apple for p in run.picks}
-    assert len(attempted) == len(run.picks), "each apple is attempted at most once"
+    assert len(attempted) == len(run.picks), 'each apple is attempted at most once'
     assert attempted <= run.reachable
-    assert s["picked"] + s["let go"] + s["never tried"] == s["reachable"]
-    assert 0 <= s["idle share"] < 1
+    assert s['picked'] + s['let go'] + s['never tried'] == s['reachable']
+    assert 0 <= s['idle share'] < 1
 
 
 def test_the_run_is_reproducible(setup, run):
@@ -56,12 +57,12 @@ def test_segments_join_up_into_one_continuous_motion(run):
     for a, b in zip(run.segments, run.segments[1:], strict=False):
         assert b.traj.start == pytest.approx(a.traj.end, abs=1e-9), (a.kind, b.kind)
         np.testing.assert_allclose(
-            b.traj.q[0], a.traj.q[-1], atol=1e-6, err_msg=f"{a.kind}->{b.kind}"
+            b.traj.q[0], a.traj.q[-1], atol=1e-6, err_msg=f'{a.kind}->{b.kind}'
         )
     # The first trip can only set off once the first plan is made.
-    assert run.segments[0].kind == "wait"
+    assert run.segments[0].kind == 'wait'
     assert run.segments[0].traj.start == 0.0
-    first_move = next(s for s in run.segments if s.kind == "transit out")
+    first_move = next(s for s in run.segments if s.kind == 'transit out')
     assert first_move.traj.start >= SETTINGS.plan_budget - 1e-9
 
 
@@ -112,9 +113,9 @@ def test_the_pull_reservation_and_early_exits(run):
         assert p.t_reserved <= p.t_contact + longest + 1e-9
         if p.t_leave < p.t_reserved - 1e-9:  # left early: only after planning the way back
             early += 1
-            assert p.outcome == "picked"
+            assert p.outcome == 'picked'
             assert p.t_leave >= p.t_detach + SETTINGS.plan_budget - 1e-9
-    assert early == run.counts["early exits"] > 0
+    assert early == run.counts['early exits'] > 0
 
 
 def test_one_plan_at_a_time(run):
@@ -134,9 +135,9 @@ def test_every_pull_lands_inside_its_window_and_lasts_as_drawn(setup, run):
             if (w.direction, w.branch) == (p.direction, p.branch)
             and w.start <= run.vehicle_x(p.t_contact) <= w.end
         ]
-        assert mode, f"apple {p.apple} picked outside its windows"
+        assert mode, f'apple {p.apple} picked outside its windows'
         assert lo <= p.pull_time <= hi
-        if p.outcome == "picked":
+        if p.outcome == 'picked':
             assert p.t_detach - p.t_contact == pytest.approx(p.pull_time)
             assert run.vehicle_x(p.t_detach) <= mode[0].end
 
@@ -145,7 +146,7 @@ def test_a_picked_apple_rides_on_the_cup_then_lies_in_the_bin(setup, run):
     scene, _ = setup
     layout = scene.layout
     for p in run.picks:
-        if p.outcome != "picked":
+        if p.outcome != 'picked':
             continue
         t_mid = 0.5 * (p.t_detach + p.t_release)
         cup = run.cup_pose(t_mid)
@@ -167,7 +168,7 @@ def test_a_pull_that_runs_too_long_makes_the_arm_let_go_in_time(setup):
     scene, windows = setup
     stubborn = RunSettings(speed=0.08, pull_time=(30.0, 30.0), seed=4)
     run = run_single_arm(scene, windows, settings=stubborn)
-    assert run.picks and all(p.outcome == "let go" for p in run.picks)
+    assert run.picks and all(p.outcome == 'let go' for p in run.picks)
     for p in run.picks:
         mode = [
             w

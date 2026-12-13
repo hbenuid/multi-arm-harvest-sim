@@ -1,4 +1,5 @@
-"""End-to-end tests of two arms sharing a short row by taking turns.
+"""
+End-to-end tests of two arms sharing a short row by taking turns.
 
 The run is checked as a whole, independently of how it was planned: a fresh arm-to-arm
 check replays both arms every 2 ms (apples at the cup included), MuJoCo's own contact
@@ -24,13 +25,13 @@ SETTINGS = RunSettings(speed=0.03, seed=4)
 CLEARANCE = HarvesterLayout().clearance
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope='module')
 def setup():
     scene = build_scene(generate_row(RowConfig(length=0.6), seed=4))
     return scene, compute_windows(scene)
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope='module')
 def run(setup):
     scene, windows = setup
     return run_harvest(scene, windows, SETTINGS)
@@ -42,21 +43,21 @@ def replay_times(run, dt=0.002):
 
 def test_both_arms_pick_and_every_apple_is_accounted_for(run):
     s = run.summary(arm_gap=False)
-    assert s["picked by arm 0"] > 0 and s["picked by arm 1"] > 0
-    picked = [p.apple for p in run.picks if p.outcome == "picked"]
-    assert len(picked) == len(set(picked)), "an apple is picked once"
+    assert s['picked by arm 0'] > 0 and s['picked by arm 1'] > 0
+    picked = [p.apple for p in run.picks if p.outcome == 'picked']
+    assert len(picked) == len(set(picked)), 'an apple is picked once'
     tries = [(p.arm, p.apple) for p in run.picks]
-    assert len(tries) == len(set(tries)), "an arm tries an apple at most once"
+    assert len(tries) == len(set(tries)), 'an arm tries an apple at most once'
     for apple in {p.apple for p in run.picks}:
         attempts = [p for p in run.picks if p.apple == apple]
         # A second arm only tries an apple the first one let go of, after it did.
         for first, second in zip(attempts, attempts[1:], strict=False):
-            assert first.outcome == "let go" and second.t_contact > first.t_detach
+            assert first.outcome == 'let go' and second.t_contact > first.t_detach
     assert (
-        s["picked"]
-        + s["never tried"]
-        + len({p.apple for p in run.picks if p.outcome == "let go"} - set(picked))
-        == s["reachable"]
+        s['picked']
+        + s['never tried']
+        + len({p.apple for p in run.picks if p.outcome == 'let go'} - set(picked))
+        == s['reachable']
     )
 
 
@@ -88,11 +89,11 @@ def test_mujoco_never_sees_the_arms_touch(setup, run):
     for t in replay_times(run, 0.005):
         q = {arm: run.arm_q(t, arm) for arm in (0, 1)}
         contacts = ordinary.contacts(run.vehicle_x(t), q)
-        assert not [c for c in contacts if c.geom1[:4] == "arm0" and c.geom2[:4] == "arm1"]
-        assert not [c for c in contacts if c.geom1[:4] == "arm1" and c.geom2[:4] == "arm0"]
+        assert not [c for c in contacts if c.geom1[:4] == 'arm0' and c.geom2[:4] == 'arm1']
+        assert not [c for c in contacts if c.geom1[:4] == 'arm1' and c.geom2[:4] == 'arm0']
 
 
-@pytest.mark.parametrize("arm", [0, 1])
+@pytest.mark.parametrize('arm', [0, 1])
 def test_each_arm_stays_clear_of_the_moving_row(setup, run, arm):
     scene, _ = setup
     checker = CollisionChecker(scene, arms=[arm], strict=True)
@@ -107,7 +108,7 @@ def test_each_arm_stays_clear_of_the_moving_row(setup, run, arm):
             )
 
 
-@pytest.mark.parametrize("arm", [0, 1])
+@pytest.mark.parametrize('arm', [0, 1])
 def test_each_arm_moves_continuously_within_its_limits(run, arm):
     segments = run.timelines[arm].segments
     for a, b in zip(segments, segments[1:], strict=False):
@@ -132,7 +133,7 @@ def test_every_pull_is_inside_its_window_and_its_reservation(setup, run):
             if (w.direction, w.branch) == (p.direction, p.branch)
             and w.start <= run.vehicle_x(p.t_contact) <= w.end
         ]
-        assert mode, f"apple {p.apple} picked by arm {p.arm} outside its windows"
+        assert mode, f'apple {p.apple} picked by arm {p.arm} outside its windows'
         assert p.t_contact < p.t_detach <= p.t_leave <= p.t_reserved + 1e-9
         assert p.t_reserved <= p.t_contact + SETTINGS.pull_time[1] + 1e-9
         assert run.vehicle_x(p.t_leave) <= mode[0].end
@@ -153,9 +154,9 @@ def test_one_plan_at_a_time_on_one_planner(run):
     assert {j.arm for j in jobs} == {0, 1}
     # A trip is committed only once its plan is made: no arm sets off before that.
     for arm in (0, 1):
-        starts = [j.end for j in jobs if j.arm == arm and j.kind == "trip"]
+        starts = [j.end for j in jobs if j.arm == arm and j.kind == 'trip']
         for seg in run.timelines[arm].segments:
-            if seg.kind == "transit out":
+            if seg.kind == 'transit out':
                 assert any(e <= seg.traj.start + 1e-9 for e in starts)
 
 
@@ -166,7 +167,7 @@ def test_picked_apples_end_up_in_the_picking_arms_share_of_the_bin(setup, run):
     t = run.end_time + 1.0
     positions = run.apple_positions(t)
     for p in run.picks:
-        if p.outcome != "picked":
+        if p.outcome != 'picked':
             continue
         inside = positions[p.apple] - [run.vehicle_x(t), 0, 0]
         assert abs(inside[0] - layout.drop_point(p.arm)[0]) < share / 2

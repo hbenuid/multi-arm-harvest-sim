@@ -1,4 +1,5 @@
-"""Arm motions for one pick: travel out, approach, pull, retreat, travel back.
+"""
+Arm motions for one pick: travel out, approach, pull, retreat, travel back.
 
 A trip, in the order it happens:
   1. transit out   bin -> standoff (the cup 10 cm out from the apple, on the approach line).
@@ -49,7 +50,9 @@ RETREAT_MARGIN = SingularityMargin(wrist=0.02, elbow=0.02, shoulder=0.01)  # las
 
 @dataclass(frozen=True)
 class MotionLimits:
-    """Joint limits for timing. `scale` slows everything down by one factor."""
+    """
+    Joint limits for timing. `scale` slows everything down by one factor.
+    """
 
     velocity: float = UR5E_SPEED
     # Moderate, so a held apple stays on the cup: about 3-5 m/s^2 at the cup.
@@ -58,16 +61,24 @@ class MotionLimits:
 
     @property
     def vmax(self) -> np.ndarray:
+        """
+        The joint speed limits, scaled.
+        """
         return np.full(6, self.velocity * self.scale)
 
     @property
     def amax(self) -> np.ndarray:
+        """
+        The joint acceleration limits, scaled.
+        """
         return np.full(6, self.acceleration * self.scale**2)
 
 
 @dataclass
 class JointTrajectory:
-    """Joint angles sampled densely over absolute time; linear between samples."""
+    """
+    Joint angles sampled densely over absolute time; linear between samples.
+    """
 
     t: np.ndarray  # (n,) increasing
     q: np.ndarray  # (n, 6)
@@ -76,21 +87,33 @@ class JointTrajectory:
         self.t = np.asarray(self.t, float)
         self.q = np.asarray(self.q, float)
         if len(self.t) < 2 or np.any(np.diff(self.t) <= 0):
-            raise ValueError("a trajectory needs at least two samples at increasing times")
+            raise ValueError('a trajectory needs at least two samples at increasing times')
 
     @property
     def start(self) -> float:
+        """
+        When the trajectory starts.
+        """
         return float(self.t[0])
 
     @property
     def end(self) -> float:
+        """
+        When the trajectory ends.
+        """
         return float(self.t[-1])
 
     @property
     def duration(self) -> float:
+        """
+        How long the trajectory lasts.
+        """
         return self.end - self.start
 
     def __call__(self, time: float) -> np.ndarray:
+        """
+        The joint angles at a time, interpolated linearly and held at the ends.
+        """
         t = self.t
         time = min(max(float(time), t[0]), t[-1])  # (scalars: no numpy call)
         k = min(max(int(np.searchsorted(t, time)) - 1, 0), len(t) - 2)
@@ -98,41 +121,56 @@ class JointTrajectory:
         return self.q[k] + s * (self.q[k + 1] - self.q[k])
 
     def shifted(self, dt: float) -> JointTrajectory:
+        """
+        The same trajectory, dt later.
+        """
         return JointTrajectory(self.t + dt, self.q)
 
     def until(self, time: float) -> JointTrajectory:
-        """The motion up to `time` (which must be after the start), cut exactly there."""
+        """
+        The motion up to `time` (which must be after the start), cut exactly there.
+        """
         if time <= self.start:
-            raise ValueError("can only cut a trajectory after its start")
+            raise ValueError('can only cut a trajectory after its start')
         if time >= self.end:
             return self
-        k = int(np.searchsorted(self.t, time, side="left"))  # t[k-1] < time <= t[k]
+        k = int(np.searchsorted(self.t, time, side='left'))  # t[k-1] < time <= t[k]
         if self.t[k] == time:
             return JointTrajectory(self.t[: k + 1], self.q[: k + 1])
         return JointTrajectory(np.append(self.t[:k], time), np.vstack([self.q[:k], self(time)]))
 
     def after(self, time: float) -> JointTrajectory:
-        """The motion from `time` (which must be before the end) on, cut exactly there."""
+        """
+        The motion from `time` (which must be before the end) on, cut exactly there.
+        """
         if time >= self.end:
-            raise ValueError("can only cut a trajectory before its end")
+            raise ValueError('can only cut a trajectory before its end')
         if time <= self.start:
             return self
-        k = int(np.searchsorted(self.t, time, side="right"))  # t[k-1] <= time < t[k]
+        k = int(np.searchsorted(self.t, time, side='right'))  # t[k-1] <= time < t[k]
         if self.t[k - 1] == time:
             return JointTrajectory(self.t[k - 1 :], self.q[k - 1 :])
         return JointTrajectory(np.insert(self.t[k:], 0, time), np.vstack([self(time), self.q[k:]]))
 
     def between(self, t0: float, t1: float) -> JointTrajectory:
+        """
+        The part of the trajectory from t0 to t1.
+        """
         return self.after(t0).until(t1)
 
     @staticmethod
     def hold(q, t0: float, t1: float) -> JointTrajectory:
+        """
+        Hold q still from t0 to t1.
+        """
         return JointTrajectory([t0, t1], [q, q])
 
 
 @dataclass
 class Segment:
-    """One part of an arm's motion, for records, playback and arm-to-arm checks."""
+    """
+    One part of an arm's motion, for records, playback and arm-to-arm checks.
+    """
 
     kind: str  # wait, park, transit out, approach, pull, hold, retreat, transit back, release
     traj: JointTrajectory
@@ -141,12 +179,17 @@ class Segment:
 
     @property
     def on_cup(self) -> int | None:
-        """The apple at the cup: being pulled, or carried. Another arm keeps clear of it."""
-        if self.apple is not None and (self.carrying or self.kind == "pull"):
+        """
+        The apple at the cup: being pulled, or carried. Another arm keeps clear of it.
+        """
+        if self.apple is not None and (self.carrying or self.kind == 'pull'):
             return self.apple
         return None
 
     def shifted(self, dt: float) -> Segment:
+        """
+        The same segment, dt later.
+        """
         return Segment(self.kind, self.traj.shifted(dt), self.apple, self.carrying)
 
 
@@ -164,7 +207,8 @@ def _densify(path, max_step: float) -> np.ndarray:
 
 
 def time_path(path, limits: MotionLimits, t0: float = 0.0, dt: float = 0.004) -> JointTrajectory:
-    """Fastest timing of a joint-space path within the limits, from rest to rest.
+    """
+    Fastest timing of a joint-space path within the limits, from rest to rest.
 
     The piecewise-linear path is sampled every 0.05 rad and passed through a cubic spline;
     TOPP-RA (topp.py: the algorithm specialized to box limits, ~3x faster than the toppra
@@ -182,7 +226,7 @@ def time_path(path, limits: MotionLimits, t0: float = 0.0, dt: float = 0.004) ->
     q, s = q[keep], s[keep]
     if len(q) < 2:
         return JointTrajectory.hold(q[0], t0, t0 + dt)
-    spline = CubicSpline(s / s[-1], q, bc_type="not-a-knot")  # as toppra builds it
+    spline = CubicSpline(s / s[-1], q, bc_type='not-a-knot')  # as toppra builds it
     grid = np.linspace(0, 1, int(np.clip(12 * len(q), 1000, 5000)))
     x, u = topp.time_spline(spline, grid, limits.vmax, ACCELERATION_SAFETY * limits.amax)
     ts, samples = topp.sample(spline, grid, x, u, dt)
@@ -191,9 +235,11 @@ def time_path(path, limits: MotionLimits, t0: float = 0.0, dt: float = 0.004) ->
 
 
 def stretch(traj: JointTrajectory, duration: float) -> JointTrajectory:
-    """The same motion, slowed down uniformly to take `duration` (never faster)."""
+    """
+    The same motion, slowed down uniformly to take `duration` (never faster).
+    """
     if duration < traj.duration - 1e-9:
-        raise ValueError("can only slow a trajectory down")
+        raise ValueError('can only slow a trajectory down')
     ratio = duration / traj.duration
     return JointTrajectory(traj.start + (traj.t - traj.start) * ratio, traj.q)
 
@@ -202,7 +248,9 @@ def stretch(traj: JointTrajectory, duration: float) -> JointTrajectory:
 
 
 def quintic(p0, v0, p1, v1, duration: float) -> Callable[[float], np.ndarray]:
-    """Position over time from (p0, v0) to (p1, v1), zero acceleration at both ends."""
+    """
+    Position over time from (p0, v0) to (p1, v1), zero acceleration at both ends.
+    """
     p0, v0, p1, v1 = (np.asarray(a, float) for a in (p0, v0, p1, v1))
     T = duration
     # Coefficients of p(s) = c0 + c1 s + ... + c5 s^5, s in [0, T].
@@ -221,14 +269,18 @@ def quintic(p0, v0, p1, v1, duration: float) -> Callable[[float], np.ndarray]:
 
 
 def smooth_step(u: float) -> float:
-    """0 -> 1 with zero speed and acceleration at both ends (u clipped to [0, 1])."""
+    """
+    0 -> 1 with zero speed and acceleration at both ends (u clipped to [0, 1]).
+    """
     u = min(max(float(u), 0.0), 1.0)
     return u**3 * (10 - 15 * u + 6 * u**2)
 
 
 def approach_path(standoff_pt, contact_pt, speed: float, sync: float, duration: float):
-    """Cup position over time (from 0) for the approach: ease to a stop at the standoff
-    point (from the vehicle's speed), then the straight line onto the apple."""
+    """
+    Cup position over time (from 0) for the approach: ease to a stop at the standoff
+    point (from the vehicle's speed), then the straight line onto the apple.
+    """
     v = np.array([speed, 0.0, 0.0])
     start = standoff_pt - v * sync / 2
     ease = quintic(start, v, standoff_pt, np.zeros(3), sync)
@@ -242,8 +294,10 @@ def approach_path(standoff_pt, contact_pt, speed: float, sync: float, duration: 
 
 
 def retreat_path(contact_pt, end_pt, speed: float, sync: float, duration: float):
-    """Cup position over time (from 0) for the retreat: the straight line back from the
-    apple, then ease up to the vehicle's speed."""
+    """
+    Cup position over time (from 0) for the retreat: the straight line back from the
+    apple, then ease up to the vehicle's speed.
+    """
     v = np.array([speed, 0.0, 0.0])
     ease = quintic(end_pt, np.zeros(3), end_pt + v * sync / 2, v, sync)
 
@@ -268,7 +322,8 @@ def track_cup(
     margin: SingularityMargin = DEFAULT_MARGIN,
     dt: float = 0.004,
 ) -> JointTrajectory | None:
-    """Joint motion that keeps the cup on a world-frame path while the vehicle moves.
+    """
+    Joint motion that keeps the cup on a world-frame path while the vehicle moves.
 
     Solved by IK at every sample, staying in one IK branch and following the nearest
     copy of each joint angle, so the motion is continuous. Returns None if the branch is
@@ -291,7 +346,9 @@ def track_cup(
 
 
 def within_limits(ts, qs, limits: MotionLimits, slack: float = 1.02) -> bool:
-    """Joint ranges, and velocity and acceleration from finite differences."""
+    """
+    Joint ranges, and velocity and acceleration from finite differences.
+    """
     if np.any(qs < JOINT_LOWER) or np.any(qs > JOINT_UPPER):
         return False
     dt = np.diff(ts)
@@ -318,7 +375,8 @@ def first_collision(
     max_joint_step: float = 0.01,
     max_vehicle_step: float = 0.002,
 ) -> float | None:
-    """Replay a timed motion against the moving row; the first unsafe time, or None.
+    """
+    Replay a timed motion against the moving row; the first unsafe time, or None.
 
     Samples are close enough that no joint moves more than `max_joint_step` radians and the
     vehicle no more than `max_vehicle_step` metres between checks.
@@ -349,7 +407,8 @@ def first_collision(
 
 @dataclass
 class TransitPlanner:
-    """Plans arm moves between two configurations, timed with TOPP-RA.
+    """
+    Plans arm moves between two configurations, timed with TOPP-RA.
 
     By default in the vehicle frame: the vehicle, bin, ground and the arm itself. The row
     is left out on purpose (it moves past the vehicle), and every timed transit is replayed
@@ -371,6 +430,10 @@ class TransitPlanner:
     def checker(
         self, carrying: bool, radius: float | None = None, with_row: bool = False
     ) -> CollisionChecker:
+        """
+        A collision checker for this arm, carrying an apple or not, with or without
+        the row. Checkers are made once and reused.
+        """
         with_row = with_row and not self.blind
         key = (carrying, with_row)
         if key not in self._checkers:
@@ -391,6 +454,11 @@ class TransitPlanner:
         radius: float | None = None,
         snapshot_x: float | None = None,
     ):
+        """
+        A collision-free joint path from q_start to q_goal by RRT-Connect and
+        shortcutting, or None. snapshot_x checks it against the row at that vehicle
+        position; otherwise the row is left out.
+        """
         checker = self.checker(carrying, radius, with_row=snapshot_x is not None)
         x = 0.0 if snapshot_x is None else snapshot_x
         keep_clear = self.keep_clear
@@ -417,7 +485,9 @@ class TransitPlanner:
         radius: float | None = None,
         snapshot_x: float | None = None,
     ):
-        """A timed transit starting at t0, or None if no path was found."""
+        """
+        A timed transit starting at t0, or None if no path was found.
+        """
         path = self.path(q_start, q_goal, rng, carrying, radius, snapshot_x)
         if path is None:
             return None
@@ -429,6 +499,10 @@ class TransitPlanner:
 
 @dataclass(frozen=True)
 class TripSettings:
+    """
+    Timing and fallbacks for the straight parts of a trip.
+    """
+
     approach_time: float = 0.6  # standoff -> on the apple, along the line (s)
     # Easing between moving with the vehicle and standing still in the world, at the far
     # end of the approach and of the retreat (s).
@@ -447,7 +521,9 @@ class TripSettings:
 
 @dataclass
 class Outbound:
-    """Travel to an apple and the approach onto it."""
+    """
+    Travel to an apple and the approach onto it.
+    """
 
     wait: JointTrajectory | None  # holding still before setting off, if early
     transit: JointTrajectory
@@ -459,14 +535,18 @@ class Outbound:
 
 @dataclass
 class Return:
-    """Backing off an apple (carrying it or not) and travelling to the release pose."""
+    """
+    Backing off an apple (carrying it or not) and travelling to the release pose.
+    """
 
     retreat: JointTrajectory
     transit: JointTrajectory
 
 
 def _poses(scene: Scene, apple: int, direction_vec, standoff: float):
-    """World poses of the cup on the apple and at the standoff point."""
+    """
+    World poses of the cup on the apple and at the standoff point.
+    """
     row = scene.row
     contact = pick_pose(row.apples[apple], row.apple_radii[apple], direction_vec)
     back = contact.copy()
@@ -500,7 +580,8 @@ def plan_outbound(
     rng: np.random.Generator,
     margin: SingularityMargin = DEFAULT_MARGIN,
 ) -> Outbound | None:
-    """Plan the trip from rest at q_start (from t_ready on) onto an apple, in one mode.
+    """
+    Plan the trip from rest at q_start (from t_ready on) onto an apple, in one mode.
 
     The cup lands on the apple no earlier than t_contact_min, as early as the arm can make
     it otherwise. Returns None if the mode is unreachable at that time, no path is found,
@@ -589,7 +670,9 @@ def hold_on_apple(
     standoff: float,
     limits: MotionLimits,
 ) -> JointTrajectory | None:
-    """The pull: the cup stays on the apple while the vehicle drives on."""
+    """
+    The pull: the cup stays on the apple while the vehicle drives on.
+    """
     contact, _ = _poses(scene, apple, approach_directions()[direction], standoff)
     if t1 - t0 < 1e-6:
         t1 = t0 + 1e-3
@@ -614,7 +697,8 @@ def plan_return(
     rng: np.random.Generator,
     last_resort: bool = True,
 ) -> Return | None:
-    """Back off the apple along the approach line, then travel to the release pose.
+    """
+    Back off the apple along the approach line, then travel to the release pose.
 
     last_resort  also try ten times the RRT budget and the posture closest to a
                  singularity. Needed when the arm already holds the apple and must get

@@ -1,4 +1,5 @@
-"""Random orchard rows: a flat apple fruit wall with trellis wires, trunks, limbs and shoots.
+"""
+Random orchard rows: a flat apple fruit wall with trellis wires, trunks, limbs and shoots.
 
 World frame (shared by every module):
     x  along the row, the direction the harvester drives;
@@ -25,22 +26,26 @@ import numpy as np
 
 @dataclass(frozen=True)
 class BranchDensity:
-    """How cluttered a row is. One of the experiment settings (sparse / typical / dense)."""
+    """
+    How cluttered a row is. One of the experiment settings (sparse / typical / dense).
+    """
 
     name: str
     limb_probability: float  # chance that a tree has a limb along a given wire, per side
     shoots_per_m: float  # side shoots per metre of row, near the fruit band
 
 
-SPARSE = BranchDensity("sparse", limb_probability=0.4, shoots_per_m=1.0)
-TYPICAL = BranchDensity("typical", limb_probability=0.7, shoots_per_m=3.0)
-DENSE = BranchDensity("dense", limb_probability=1.0, shoots_per_m=6.0)
+SPARSE = BranchDensity('sparse', limb_probability=0.4, shoots_per_m=1.0)
+TYPICAL = BranchDensity('typical', limb_probability=0.7, shoots_per_m=3.0)
+DENSE = BranchDensity('dense', limb_probability=1.0, shoots_per_m=6.0)
 BRANCH_DENSITIES = {d.name: d for d in (SPARSE, TYPICAL, DENSE)}
 
 
 @dataclass(frozen=True)
 class RowConfig:
-    """Everything that shapes a random row. Lengths in metres."""
+    """
+    Everything that shapes a random row. Lengths in metres.
+    """
 
     length: float = 6.0  # stretch of row that carries fruit, from x = 0 to x = length
     margin: float = 1.5  # trees and wires continue this far past both ends (no fruit there)
@@ -66,12 +71,15 @@ class RowConfig:
 
     @property
     def x_range(self) -> tuple[float, float]:
-        """Extent of the obstacles along the row (fruit region plus margins)."""
+        """
+        Extent of the obstacles along the row (fruit region plus margins).
+        """
         return (-self.margin, self.length + self.margin)
 
     @property
     def aisle_reach(self) -> float:
-        """How far any obstacle can stick out from the wall toward the harvester (y < 0).
+        """
+        How far any obstacle can stick out from the wall toward the harvester (y < 0).
 
         The harvester's deck stays farther away than this, so the vehicle body never has to
         be checked against the row (tests/test_scene.py checks the layout keeps this gap).
@@ -84,7 +92,9 @@ class RowConfig:
 
 @dataclass(frozen=True)
 class Capsule:
-    """A segment from p0 to p1 swept by a sphere of the given radius."""
+    """
+    A segment from p0 to p1 swept by a sphere of the given radius.
+    """
 
     p0: np.ndarray
     p1: np.ndarray
@@ -94,6 +104,10 @@ class Capsule:
 
 @dataclass(frozen=True)
 class Row:
+    """
+    A generated row: its obstacles and the centres and radii of its apples.
+    """
+
     config: RowConfig
     seed: int
     obstacles: tuple[Capsule, ...]
@@ -104,13 +118,21 @@ class Row:
 
     @property
     def n_apples(self) -> int:
+        """
+        The number of apples in the row.
+        """
         return len(self.apples)
 
     def obstacles_of(self, kind: str) -> list[Capsule]:
+        """
+        The obstacles of one kind, such as "wire" or "trunk".
+        """
         return [c for c in self.obstacles if c.kind == kind]
 
     def segments(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """Obstacle endpoints and radii as arrays: (n, 3), (n, 3), (n,)."""
+        """
+        Obstacle endpoints and radii as arrays: (n, 3), (n, 3), (n,).
+        """
         p0 = np.array([c.p0 for c in self.obstacles]).reshape(-1, 3)
         p1 = np.array([c.p1 for c in self.obstacles]).reshape(-1, 3)
         r = np.array([c.radius for c in self.obstacles])
@@ -121,18 +143,22 @@ class Row:
 
 
 def point_segment_distance(p: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    """Distance from point p (3,) to each segment a[i]-b[i] (arrays of shape (n, 3))."""
+    """
+    Distance from point p (3,) to each segment a[i]-b[i] (arrays of shape (n, 3)).
+    """
     a = np.atleast_2d(a)
     b = np.atleast_2d(b)
     ab = b - a
-    denom = np.einsum("ij,ij->i", ab, ab)
-    t = np.where(denom > 0, np.einsum("ij,ij->i", p - a, ab) / np.where(denom > 0, denom, 1), 0)
+    denom = np.einsum('ij,ij->i', ab, ab)
+    t = np.where(denom > 0, np.einsum('ij,ij->i', p - a, ab) / np.where(denom > 0, denom, 1), 0)
     closest = a + np.clip(t, 0.0, 1.0)[:, None] * ab
     return np.linalg.norm(p - closest, axis=1)
 
 
 def _clearance_to_obstacles(center, radius, p0, p1, r) -> float:
-    """Gap between a sphere and the nearest obstacle surface (negative if they overlap)."""
+    """
+    Gap between a sphere and the nearest obstacle surface (negative if they overlap).
+    """
     if len(r) == 0:
         return np.inf
     return float(np.min(point_segment_distance(center, p0, p1) - r - radius))
@@ -142,7 +168,9 @@ def _clearance_to_obstacles(center, radius, p0, p1, r) -> float:
 
 
 def generate_row(config: RowConfig = RowConfig(), seed: int = 0) -> Row:
-    """Draw one random row. The same (config, seed) always gives the same row."""
+    """
+    Draw one random row. The same (config, seed) always gives the same row.
+    """
     rng = np.random.default_rng(seed)
     x_lo, x_hi = config.x_range
 
@@ -150,7 +178,7 @@ def generate_row(config: RowConfig = RowConfig(), seed: int = 0) -> Row:
 
     for h in config.wire_heights:
         obstacles.append(
-            Capsule(np.array([x_lo, 0.0, h]), np.array([x_hi, 0.0, h]), config.wire_radius, "wire")
+            Capsule(np.array([x_lo, 0.0, h]), np.array([x_hi, 0.0, h]), config.wire_radius, 'wire')
         )
 
     # Trunks: one tree every tree_spacing, starting at a random phase, slightly leaning.
@@ -161,7 +189,7 @@ def generate_row(config: RowConfig = RowConfig(), seed: int = 0) -> Row:
     for x in trunk_x:
         bottom = np.array([x, rng.uniform(-0.02, 0.02), 0.0])
         top = np.array([x + rng.uniform(-0.05, 0.05), rng.uniform(-0.03, 0.03), config.wall_height])
-        trunks.append(Capsule(bottom, top, config.trunk_radius, "trunk"))
+        trunks.append(Capsule(bottom, top, config.trunk_radius, 'trunk'))
     obstacles.extend(trunks)
 
     # Limbs: trained along the wires, one per side of the trunk with some probability.
@@ -185,7 +213,7 @@ def generate_row(config: RowConfig = RowConfig(), seed: int = 0) -> Row:
                         start_z + rng.uniform(-0.05, 0.05),
                     ]
                 )
-                limbs.append(Capsule(np.array([start[0], start[1], start_z]), end, radius, "limb"))
+                limbs.append(Capsule(np.array([start[0], start[1], start_z]), end, radius, 'limb'))
     obstacles.extend(limbs)
 
     # Shoots: short side shoots growing from limbs and trunks out toward the aisle.
@@ -196,7 +224,7 @@ def generate_row(config: RowConfig = RowConfig(), seed: int = 0) -> Row:
             t.p0 + (band_lo - 0.3) / config.wall_height * (t.p1 - t.p0),
             t.p0 + (band_hi + 0.3) / config.wall_height * (t.p1 - t.p0),
             t.radius,
-            "trunk",
+            'trunk',
         )
         for t in trunks
     ]
@@ -216,7 +244,7 @@ def generate_row(config: RowConfig = RowConfig(), seed: int = 0) -> Row:
         )
         base = base + direction * parent.radius * 0.5  # start at the parent's surface
         end = base + rng.uniform(*config.shoot_length) * direction
-        obstacles.append(Capsule(base, end, rng.uniform(*config.shoot_radius), "shoot"))
+        obstacles.append(Capsule(base, end, rng.uniform(*config.shoot_radius), 'shoot'))
 
     apples, radii, clusters, n_rejected = _place_apples(config, rng, obstacles, limbs)
     return Row(
@@ -226,12 +254,13 @@ def generate_row(config: RowConfig = RowConfig(), seed: int = 0) -> Row:
         apples=apples,
         apple_radii=radii,
         clusters=clusters,
-        meta={"rejected_apple_draws": n_rejected},
+        meta={'rejected_apple_draws': n_rejected},
     )
 
 
 def _place_apples(config: RowConfig, rng, obstacles, limbs):
-    """Apples in clusters that hang below a limb or wire, inside the fruit band.
+    """
+    Apples in clusters that hang below a limb or wire, inside the fruit band.
 
     An apple may not overlap another apple or any obstacle; draws that do are retried.
     """
@@ -244,13 +273,13 @@ def _place_apples(config: RowConfig, rng, obstacles, limbs):
     anchors = [c for c in limbs if band_lo <= c.p0[2] <= band_hi + 0.1]
     anchors += [
         Capsule(
-            np.array([0.0, 0.0, h]), np.array([config.length, 0.0, h]), config.wire_radius, "wire"
+            np.array([0.0, 0.0, h]), np.array([config.length, 0.0, h]), config.wire_radius, 'wire'
         )
         for h in config.wire_heights
         if band_lo <= h <= band_hi + 0.1
     ]
     if not anchors:
-        raise ValueError("no limbs or wires inside the fruit band to hang apples from")
+        raise ValueError('no limbs or wires inside the fruit band to hang apples from')
     weights = np.array([np.linalg.norm(c.p1 - c.p0) for c in anchors])
     weights /= weights.sum()
 
@@ -298,7 +327,7 @@ def _place_apples(config: RowConfig, rng, obstacles, limbs):
         cluster_id += 1
 
     if len(centers) < target:
-        raise RuntimeError(f"placed only {len(centers)} of {target} apples; the row is too crowded")
+        raise RuntimeError(f'placed only {len(centers)} of {target} apples; the row is too crowded')
     order = np.lexsort((np.array(centers)[:, 2], np.array(centers)[:, 0]))  # sort along the row
     clusters_arr = np.array(clusters)[order]
     _, clusters_arr = np.unique(clusters_arr, return_inverse=True)  # renumber 0..k-1

@@ -1,4 +1,5 @@
-"""Obstacle-aware pick windows.
+"""
+Obstacle-aware pick windows.
 
 As the harvester drives past an apple, each arm can pick it only while the vehicle is in
 certain stretches of the row: the apple's pick windows for that arm. A window is measured
@@ -45,6 +46,10 @@ from harvest.scene import Scene
 
 @dataclass(frozen=True)
 class WindowSettings:
+    """
+    How finely windows are sampled, and where the approach starts.
+    """
+
     step: float = 0.01  # vehicle travel between samples (m)
     tolerance: float = 0.001  # window edges are accurate to this (m)
     standoff: float = 0.10  # where the straight approach starts, back from the apple (m)
@@ -56,7 +61,9 @@ class WindowSettings:
 
 @dataclass(frozen=True)
 class Window:
-    """One stretch of vehicle positions in which `arm` can pick `apple` in one mode."""
+    """
+    One stretch of vehicle positions in which `arm` can pick `apple` in one mode.
+    """
 
     apple: int
     arm: int
@@ -67,15 +74,22 @@ class Window:
 
     @property
     def length(self) -> float:
+        """
+        How long the window is (m of vehicle travel).
+        """
         return self.end - self.start
 
     def times(self, x0: float, speed: float) -> tuple[float, float]:
-        """When the window opens and closes for a vehicle leaving x0 at a constant speed."""
+        """
+        When the window opens and closes for a vehicle leaving x0 at a constant speed.
+        """
         return (self.start - x0) / speed, (self.end - x0) / speed
 
 
 def merge_intervals(intervals) -> list[tuple[float, float]]:
-    """Union of closed intervals, as sorted disjoint intervals."""
+    """
+    Union of closed intervals, as sorted disjoint intervals.
+    """
     merged: list[list[float]] = []
     for lo, hi in sorted(intervals):
         if merged and lo <= merged[-1][1]:
@@ -87,7 +101,9 @@ def merge_intervals(intervals) -> list[tuple[float, float]]:
 
 @dataclass(frozen=True)
 class WindowSummary:
-    """How obstacles change the windows of one row (counts of apples)."""
+    """
+    How obstacles change the windows of one row (counts of apples).
+    """
 
     n_apples: int
     reachable: int  # at least one arm has an obstacle-aware window
@@ -100,7 +116,9 @@ class WindowSummary:
 
 @dataclass
 class RowWindows:
-    """Pick windows of every apple of a row, for each arm, with and without obstacles."""
+    """
+    Pick windows of every apple of a row, for each arm, with and without obstacles.
+    """
 
     n_apples: int
     arms: tuple[int, ...]
@@ -117,18 +135,28 @@ class RowWindows:
             self._index[obstacles] = index
 
     def windows(self, apple: int, arm: int, obstacles: bool = True) -> list[Window]:
+        """
+        The windows of an apple for one arm, with or without branches.
+        """
         return self._index[obstacles].get((apple, arm), [])
 
     def union(self, apple: int, arm: int, obstacles: bool = True) -> list[tuple[float, float]]:
-        """Vehicle positions where the arm can pick the apple in some mode."""
+        """
+        Vehicle positions where the arm can pick the apple in some mode.
+        """
         return merge_intervals((w.start, w.end) for w in self.windows(apple, arm, obstacles))
 
     def reachable(self, apple: int, obstacles: bool = True) -> bool:
+        """
+        Whether some arm has a window for the apple.
+        """
         return any(self.windows(apple, arm, obstacles) for arm in self.arms)
 
     def summary(self, min_change: float = 0.01) -> WindowSummary:
-        """Counts of apples whose windows obstacles block, shrink (by over `min_change`
-        metres) or split."""
+        """
+        Counts of apples whose windows obstacles block, shrink (by over `min_change`
+        metres) or split.
+        """
         blocked = shrunk = split = one_arm = 0
         for apple in range(self.n_apples):
             b = s = p = False
@@ -161,7 +189,9 @@ class RowWindows:
 
 
 class _ModeTest:
-    """Answers "can `arm` pick this apple at vehicle position x in mode (d, b)?"."""
+    """
+    Answers "can `arm` pick this apple at vehicle position x in mode (d, b)?".
+    """
 
     def __init__(self, scene: Scene, checker: CollisionChecker, arm: int, apple: int, settings):
         self.scene, self.checker, self.arm, self.settings = scene, checker, arm, settings
@@ -183,7 +213,9 @@ class _ModeTest:
         return {s.branch: s.q for s in solutions}
 
     def states(self, x: float, direction: int) -> dict[int, tuple[bool, bool]]:
-        """For each IK branch available at both poses: (aware ok, blind ok)."""
+        """
+        For each IK branch available at both poses: (aware ok, blind ok).
+        """
         contact = self._ik(self.contact[direction], x)
         if not contact:
             return {}
@@ -205,7 +237,9 @@ class _ModeTest:
 
 
 def _refine(test, good: float, bad: float, tolerance: float) -> float:
-    """Bisect between a feasible and an infeasible position; return the feasible end."""
+    """
+    Bisect between a feasible and an infeasible position; return the feasible end.
+    """
     while abs(bad - good) > tolerance:
         mid = 0.5 * (good + bad)
         if test(mid):
@@ -222,7 +256,9 @@ def apple_windows(
     apple: int,
     settings: WindowSettings = WindowSettings(),
 ) -> tuple[list[Window], list[Window]]:
-    """Obstacle-aware and obstacle-blind windows of one apple for one arm."""
+    """
+    Obstacle-aware and obstacle-blind windows of one apple for one arm.
+    """
     test = _ModeTest(scene, checker, arm, apple, settings)
     middle = scene.row.apples[apple][0] - test.mount[0]
     step = settings.step
@@ -245,8 +281,8 @@ def apple_windows(
         for (direction, branch), ok in sorted(modes.items()):
             if ok[0] or ok[-1]:
                 raise RuntimeError(
-                    f"apple {apple}, arm {arm}: a window reaches the end of the scanned "
-                    "stretch; increase scan_half_width"
+                    f'apple {apple}, arm {arm}: a window reaches the end of the scanned '
+                    'stretch; increase scan_half_width'
                 )
             edges = np.flatnonzero(np.diff(ok.astype(int)))  # sample k where ok[k] != ok[k+1]
             for k_open, k_close in zip(edges[::2], edges[1::2], strict=True):
@@ -266,13 +302,14 @@ def compute_windows(
     apples=None,
     settings: WindowSettings = WindowSettings(),
 ) -> RowWindows:
-    """Pick windows of every apple of the scene's row, for each arm, alone.
+    """
+    Pick windows of every apple of the scene's row, for each arm, alone.
 
     Each arm is checked with the other arms switched off: keeping out of each other's way
     is the coordinator's job, not a property of the row.
     """
     if scene.row is None:
-        raise ValueError("the scene has no row")
+        raise ValueError('the scene has no row')
     arms = tuple(scene.arms if arms is None else arms)
     apples = range(scene.row.n_apples) if apples is None else apples
     aware, blind = [], []

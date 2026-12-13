@@ -1,4 +1,5 @@
-"""Run a harvest, then replay it in MuJoCo's interactive viewer (needs a display).
+"""
+Run a harvest, then replay it in MuJoCo's interactive viewer (needs a display).
 
     uv run python scripts/watch_run.py                      # 3 arms, 1 m of dense row
     uv run python scripts/watch_run.py --arms 2 --method interlock
@@ -33,25 +34,28 @@ BEFORE_TUNING = dict(
     max_apples=3, max_trip_plans=10, spread_radius=0.3, spread_penalty=5.0, spread_height=None
 )
 VARIANTS = {
-    "today": {},
-    "before tuning": BEFORE_TUNING,
-    "bigger nudge": dict(spread_height=None),  # 45 cm, 15 s, at any height
-    "plan together": dict(plan_together=True),
-    "detours": dict(detour_tries=2),
+    'today': {},
+    'before tuning': BEFORE_TUNING,
+    'bigger nudge': dict(spread_height=None),  # 45 cm, 15 s, at any height
+    'plan together': dict(plan_together=True),
+    'detours': dict(detour_tries=2),
 }
 
 
 def main():
+    """
+    Run a harvest, then replay it in the interactive viewer.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--arms", type=int, choices=[1, 2, 3], default=3)
-    parser.add_argument("--method", default="take turns", choices=METHODS)
-    parser.add_argument("--vehicle", default="continuous", choices=["continuous", "stop and go"])
-    parser.add_argument("--seed", type=int, default=1)
-    parser.add_argument("--branches", choices=sorted(BRANCH_DENSITIES), default="typical")
-    parser.add_argument("--length", type=float, default=1.0, help="metres of row with fruit")
-    parser.add_argument("--speed", type=float, default=0.02, help="vehicle speed (m/s)")
-    parser.add_argument("--speedup", type=float, default=4.0)
-    parser.add_argument("--variant", default="today", choices=list(VARIANTS))
+    parser.add_argument('--arms', type=int, choices=[1, 2, 3], default=3)
+    parser.add_argument('--method', default='take turns', choices=METHODS)
+    parser.add_argument('--vehicle', default='continuous', choices=['continuous', 'stop and go'])
+    parser.add_argument('--seed', type=int, default=1)
+    parser.add_argument('--branches', choices=sorted(BRANCH_DENSITIES), default='typical')
+    parser.add_argument('--length', type=float, default=1.0, help='metres of row with fruit')
+    parser.add_argument('--speed', type=float, default=0.02, help='vehicle speed (m/s)')
+    parser.add_argument('--speedup', type=float, default=4.0)
+    parser.add_argument('--variant', default='today', choices=list(VARIANTS))
     args = parser.parse_args()
 
     settings = RunSettings(
@@ -63,37 +67,37 @@ def main():
     )
     fingerprint = hashlib.sha1(repr(settings).encode()).hexdigest()[:8]
     name = (
-        f"watch_{args.arms}arms_{args.method}_{args.vehicle}_{args.branches}"
-        f"_seed{args.seed}_{args.length}m_{args.speed}_{args.variant}_{fingerprint}.pkl"
-    ).replace(" ", "-")
+        f'watch_{args.arms}arms_{args.method}_{args.vehicle}_{args.branches}'
+        f'_seed{args.seed}_{args.length}m_{args.speed}_{args.variant}_{fingerprint}.pkl'
+    ).replace(' ', '-')
     cache = RESULTS_DIR / name
     if cache.exists():
         result = pickle.loads(cache.read_bytes())
-        print(f"loaded {cache}")
+        print(f'loaded {cache}')
     else:
         config = RowConfig(length=args.length, branches=BRANCH_DENSITIES[args.branches])
         layout = HarvesterLayout(n_arms=max(2, args.arms))
         scene = build_scene(generate_row(config, seed=args.seed), layout, list(range(args.arms)))
-        print("computing pick windows ...", flush=True)
+        print('computing pick windows ...', flush=True)
         windows = compute_windows(scene)
-        print("planning and running the harvest (this takes a few minutes) ...", flush=True)
+        print('planning and running the harvest (this takes a few minutes) ...', flush=True)
         clock = time.perf_counter()
         result = run_harvest(scene, windows, settings)
-        print(f"done in {time.perf_counter() - clock:.0f} s", flush=True)
+        print(f'done in {time.perf_counter() - clock:.0f} s', flush=True)
         try:
             RESULTS_DIR.mkdir(parents=True, exist_ok=True)
             cache.write_bytes(pickle.dumps(result))
         except Exception as e:  # caching is a convenience only
-            print(f"(not cached: {e})")
+            print(f'(not cached: {e})')
     summary = result.summary(arm_gap=False)
     print(
-        f"{summary['picked']} of {summary['reachable']} reachable apples picked; "
-        f"{summary['apples per minute']:.1f} per minute"
+        f'{summary["picked"]} of {summary["reachable"]} reachable apples picked; '
+        f'{summary["apples per minute"]:.1f} per minute'
     )
 
     scene = result.scene
     model, data = scene.model, mujoco.MjData(scene.model)
-    vehicle = model.body("vehicle").id
+    vehicle = model.body('vehicle').id
     with mujoco.viewer.launch_passive(model, data) as viewer:
         viewer.cam.type = mujoco.mjtCamera.mjCAMERA_TRACKING
         viewer.cam.trackbodyid = vehicle
@@ -109,21 +113,21 @@ def main():
             data.mocap_pos[scene.apple_mocap] = result.apple_positions(t)
             mujoco.mj_forward(model, data)
             picked = sum(
-                p.outcome == "picked" and p.t_release is not None and p.t_release <= t
+                p.outcome == 'picked' and p.t_release is not None and p.t_release <= t
                 for p in result.picks
             )
-            if hasattr(viewer, "set_texts"):
+            if hasattr(viewer, 'set_texts'):
                 viewer.set_texts(
                     (
                         mujoco.mjtFontScale.mjFONTSCALE_150,
                         mujoco.mjtGridPos.mjGRID_TOPLEFT,
-                        f"{args.method} ({args.variant}), {args.arms} arms, {args.vehicle}",
-                        f"t = {t:5.1f} s   in the bin {picked}/{summary['reachable']}",
+                        f'{args.method} ({args.variant}), {args.arms} arms, {args.vehicle}',
+                        f't = {t:5.1f} s   in the bin {picked}/{summary["reachable"]}',
                     )
                 )
             viewer.sync()
             time.sleep(1 / 60)
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()

@@ -1,4 +1,6 @@
-"""Tests for our RRT-Connect and shortcutting."""
+"""
+Tests for our RRT-Connect and shortcutting.
+"""
 
 import numpy as np
 import pytest
@@ -9,7 +11,9 @@ LOW, HIGH = np.full(6, -3.0), np.full(6, 3.0)
 
 
 def outside_box(q):
-    """Free space: everything except a box in the middle of joint space."""
+    """
+    Free space: everything except a box in the middle of joint space.
+    """
     return not np.all(np.abs(q[:3]) < 1.0)
 
 
@@ -66,7 +70,7 @@ def test_edge_check_catches_a_thin_wall_and_checks_the_end():
     assert not edge_is_valid(np.zeros(6), np.zeros(6), lambda q: False, 0.02)
 
 
-@pytest.mark.parametrize("seed", range(5))
+@pytest.mark.parametrize('seed', range(5))
 def test_shortcutting_keeps_the_path_valid_and_never_longer(seed):
     rng = np.random.default_rng(seed)
     path = rrt_connect(START, GOAL, outside_box, LOW, HIGH, rng)
