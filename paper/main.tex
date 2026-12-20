@@ -1,15 +1,13 @@
 % ME570 final paper. Build from this folder with:  latexmk
-% The PDF lands in paper/build/main.pdf.
+% The PDF lands in paper/build/main.pdf; the committed copy is paper/paper.pdf.
 %
 % CVPR template, camera-ready ("final") version, as the course's example papers use
 % (docs/example-papers.md). At most 8 pages INCLUDING references (docs/plan.md).
 % cvpr.sty and ieeenat_fullname.bst come from the official author kit,
 % https://github.com/cvpr-org/author-kit (commit 7f4a6a1, CVPR 2027).
 %
-% Introduction to method: revised 2026-12-08 for the intermediate submission. Abstract,
-% experiments, results, discussion and conclusion: redrafted for submission 2026-12-12
-% (docs/plan.md, "The final paper"). Every number in the text is a macro from
-% figures/numbers.tex, made from the experiment records by scripts/make_figures.py.
+% Every number in the text is a macro from figures/numbers.tex, made from the experiment
+% records by scripts/make_figures.py.
 
 \documentclass[10pt,twocolumn,letterpaper]{article}
 
@@ -103,10 +101,6 @@ outside a shared zone, on every row, and more than fixed zones in \JsOverFzRowsB
 \section{Introduction}
 \label{sec:intro}
 
-% Restructured 2026-12-08 (agent draft, for the author to rewrite): from the general
-% problem down to apple harvesting, the test case. Trimmed the same night to the length of
-% the course's example reports. Every claim about a cited paper is one the related work
-% already made.
 Many robots pick targets that move past them. Arms beside a conveyor pick objects off a
 moving belt \cite{menon2014motion,han2020toward}, and a harvesting platform drives along a
 crop row \cite{zhu2026fast,zhang2025parallel}. In both, an arm can reach a target only
