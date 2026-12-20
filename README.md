@@ -203,8 +203,7 @@ cd paper && latexmk && cp build/main.pdf paper.pdf
 ## How it was built
 
 The project ran as a series of milestone pull requests, each with a plain-words
-walkthrough of what it does and how to check it. The code was written with an AI coding
-agent, with each pull request reviewed before it was merged.
+walkthrough of what it does and how to check it, reviewed before it was merged.
 
 ## License
 
