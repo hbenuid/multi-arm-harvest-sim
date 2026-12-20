@@ -682,6 +682,14 @@ Cut (2026-12-01): path choices and full rerouting (the old stretch milestone) an
 sweep. **If time runs short, cut in this order:** fewer speeds in the figures → the
 stop-and-go comparison (a sentence instead of a figure).
 
+**After the course (decided 2026-12-19, the user):** the repo is prepared to be shown as a
+public portfolio, on its own branch and pull request; making it public is a separate step,
+left to the user. The code is under the MIT license. The built paper is committed as
+`paper/paper.pdf` (the same text as the submitted PDF). The run records the submitted ZIP
+held (the 95 runs and the five test rows' pick-window caches) go in `run-records.zip` of a
+GitHub release, tag `v1.0`, instead of a ZIP. The README leads with a clip of the joint
+schedule, the results and how it works. AGENTS.md, this plan and the reading notes stay.
+
 ## Code layout (planned)
 
 ```
