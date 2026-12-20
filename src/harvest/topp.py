@@ -4,8 +4,8 @@ acceleration: TOPP-RA (Pham & Pham, IEEE T-RO 2018), specialized to those two li
 
 The toppra library solves a small linear program at every grid point through a general
 interface; with only box limits each of those programs has a closed form, which makes the
-same algorithm about 3x faster in plain Python (decided 2026-12-01; tests/test_topp.py
-compares it with toppra, which stays the reference).
+same algorithm about 3x faster in plain Python (tests/test_topp.py compares it with
+toppra, which stays the reference).
 
 Along a path q(s), s in [0, 1], the state is x = sdot^2 at each grid point and the control
 u = sddot is constant on each interval, so x[i+1] = x[i] + 2 d[i] u[i] with d[i] the

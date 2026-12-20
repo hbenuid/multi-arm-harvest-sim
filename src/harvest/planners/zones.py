@@ -8,7 +8,7 @@ overlap (widest over the fruit band): the stretch of wall both arms can reach. T
 properties of the machine, computed once per layout from pick windows on a branch-free
 test row.
 
-The baselines (docs/plan.md, decided 2026-11-29):
+The baselines:
 - fixed zones   each arm picks only on its side of the midpoint between the arms: its
                 pick windows are cut where the apple crosses the midpoint. Apples the
                 front arm misses pass to the rear arm. The arm-to-arm check still runs.

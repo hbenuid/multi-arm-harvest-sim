@@ -90,7 +90,7 @@ class HarvesterLayout:
     deck_overhang: float = 0.5  # deck extends this far past the outer arms along the row
     chassis_clearance: float = 0.45  # ground to the underside of the chassis
     # The bin gives each arm a 30 cm share along the row (0.6 m for two arms, 0.9 m for
-    # three), so drop spots stay 30 cm apart (decided 2026-11-30).
+    # three), so drop spots stay 30 cm apart.
     bin_share: float = 0.3  # along the row, per arm
     bin_depth: float = 0.5  # across the row
     bin_height: float = 0.35
@@ -101,14 +101,14 @@ class HarvesterLayout:
     # from the other arms; see park_point.
     park_offset: tuple[float, float, float] = (0.4, -0.35, 0.15)
     # A middle arm has no outer side: it parks straight back and high, clear of both
-    # neighbours at the bin (3 arms; decided 2026-11-30).
+    # neighbours at the bin (3 arms).
     park_rise_middle: float = 0.6
     clearance: float = 0.02  # required gap between arm and obstacles / vehicle
     planning_buffer: float = 0.003  # extra room kept when choosing what to try
     tool: ToolConfig = ToolConfig()
-    # A bin of its own behind each arm, one share long (separated arms, docs/plan.md, added
-    # 2026-12-01): arms too far apart to share a bin, as on a machine built that way. With
-    # arms 2 m apart the shared bin in the middle is out of the outer arms' reach.
+    # A bin of its own behind each arm, one share long (separated arms): arms too far apart
+    # to share a bin, as on a machine built that way. With arms 2 m apart the shared bin in
+    # the middle is out of the outer arms' reach.
     bin_per_arm: bool = False
 
     @property
@@ -390,7 +390,7 @@ def build_scene(
     """
     Compile the scene. `arms` picks which of the layout's arms to include (default: all).
 
-    M1 uses `arms=[0]`: the front arm alone, where it sits in the two-arm layout.
+    For example, `arms=[0]` is the front arm alone, where it sits in the layout.
     """
     arms = tuple(range(layout.n_arms)) if arms is None else tuple(arms)
     clearance = layout.planning_clearance  # compiled margin; strict checkers shrink it

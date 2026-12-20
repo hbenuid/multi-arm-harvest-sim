@@ -3,7 +3,7 @@ RRT-Connect path planning in joint space (Kuffner & LaValle, 2000), with shortcu
 
 Our own implementation rather than OMPL's: OMPL's random seed can only be set once per
 process, so a single plan could not be repeated on its own. Here every plan takes its own
-numpy Generator, so the same seed always gives the same path (decided 2026-11-27).
+numpy Generator, so the same seed always gives the same path.
 
 The planner budget is a number of iterations, not wall-clock time, so results do not
 depend on the speed of the computer.

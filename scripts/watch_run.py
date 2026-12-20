@@ -29,8 +29,8 @@ from harvest.scene import HarvesterLayout, build_scene
 from harvest.sim import RunSettings, run_harvest
 from harvest.windows import compute_windows
 
-# Planner variants tried on 2026-11-30 (docs/plan.md, "Keeping every arm busy"), written
-# against today's defaults (tuned 2026-12-01: height split, 5 apples, 15 trip plans).
+# Planner variants that were tried, written against today's defaults (tuned: height split,
+# 5 apples, 15 trip plans).
 BEFORE_TUNING = dict(
     max_apples=3, max_trip_plans=10, spread_radius=0.3, spread_penalty=5.0, spread_height=None
 )

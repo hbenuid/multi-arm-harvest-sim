@@ -1,6 +1,6 @@
 """
-Experiments (docs/plan.md, "Experiment sweep"): a job is one run (a method on one row
-at one speed), a record is what is kept of it, and an experiment is a named list of jobs.
+Experiments: a job is one run (a method on one row at one speed), a record is what is
+kept of it, and an experiment is a named list of jobs.
 
 - Every job is seeded (the row and the run's draws), so it gives the same record on any
   computer; planning time is charged on the simulation clock, so how busy the computer
@@ -59,7 +59,7 @@ def code_fingerprint(files=None) -> str:
 
 # Environment for worker processes: one thread each for numpy's and scipy's math libraries.
 # Runs are single-threaded Python; with ~22 of them on 24 hardware threads, BLAS helper
-# threads only spin and steal CPU (found 2026-12-01: load 91, a third of each worker's CPU).
+# threads only spin and steal CPU (measured: load 91, a third of each worker's CPU).
 SINGLE_THREADED = {'OPENBLAS_NUM_THREADS': '1', 'OMP_NUM_THREADS': '1', 'MKL_NUM_THREADS': '1'}
 
 # The code this process loaded (the package is imported whole, never lazily), which is
@@ -320,9 +320,9 @@ def pending(jobs, out_dir: Path, rerun_stale: bool = False) -> list[Job]:
 
 
 # How many times slower than real time a run goes in the middle of a long row with ~20
-# runs at once, measured by the pilot (2026-12-01): joint schedule 19, fixed zones 9.5,
-# stop-and-go 2.7; the others are guesses between the two. Two planner speed-ups followed
-# (docs/plan.md): about 1.6x, then 1.9x measured on a 10 m row: divided by 3 here.
+# runs at once, measured by the pilot: joint schedule 19, fixed zones 9.5, stop-and-go
+# 2.7; the others are guesses between the two. Two later planner speed-ups (about 1.6x,
+# then 1.9x, measured on a 10 m row) are counted by dividing by 3.
 SPEED_UP = 3.0
 SLOWDOWN = {
     'joint schedule': 19.0 / SPEED_UP,
@@ -438,8 +438,8 @@ def load_records(out_dir: Path) -> list[dict]:
 def pilot() -> list[Job]:
     """
     Long rows, to see where the picked share along the row is flat (the stretch to
-    measure and how long rows must be) and roughly where the speed curve lies (the 5
-    speeds). Fresh rows (seeds 200-203; tuning used 1-9).
+    measure and how long rows must be) and roughly where the speed curve lies. Fresh
+    rows (seeds 200-203; tuning used 1-9).
     """
     jobs = []
     for row in range(200, 204):
@@ -451,30 +451,28 @@ def pilot() -> list[Job]:
 
 
 # Rows never used for tuning or the pilot (tuning: 1-9; pilot: 200-203). Five rows, seeds
-# 100-104, fixed before any result (the user, 2026-12-01 evening; was 10).
+# 100-104, fixed before any result.
 MAIN_ROWS = range(100, 105)
 SIDE_ROWS = range(100, 105)
-# m/s: two speeds (the user, 2026-12-01 evening): the arms nearly keep up at 1.5 cm/s and
-# cannot at 3 cm/s (the pilot). Was 1.25, 1.5, 2 and 3 cm/s (and 5, cut earlier).
+# m/s: two speeds: the arms nearly keep up at 1.5 cm/s and cannot at 3 cm/s (the pilot).
 SPEEDS = (0.015, 0.03)
 SIDE_SPEEDS = (0.015, 0.03)
 ROW_LENGTH = 10.0
 MIDDLE = (1.0, 1.0)  # m left out at the start and the end of the row (the pilot)
 SIDE_METHODS = ('joint schedule', 'take turns', 'fixed zones', 'obstacle blind')
-# The methods the paper's sweep runs: interlock was dropped 2026-12-01 (the user: no paper
-# behind it, and it shares wait outside's lock); it stays in the code, unrun. Check each
-# trip (added the same evening) runs while driving only.
+# The methods the paper's sweep runs: all but interlock, which has no paper behind it and
+# shares wait outside's lock; it stays in the code, unrun. Check each trip runs while
+# driving only.
 SWEEP_METHODS = tuple(m for m in METHODS if m != 'interlock')
 STOP_AND_GO_METHODS = tuple(m for m in SWEEP_METHODS if m != 'check each trip')
-# Separated arms (added 2026-12-01): the same 3 arms 2 m apart, so their reaches never
+# Separated arms: the same 3 arms 2 m apart, so their reaches never
 # overlap (one arm's cup reaches 0.91 m either way along the row), with a bin each.
 SEPARATED_SPACING = 2.0
 
 
 def main() -> list[Job]:
     """
-    Every sweep method at every speed: 3 arms, typical branches, 0.8 m apart
-    (docs/plan.md).
+    Every sweep method at every speed: 3 arms, typical branches, 0.8 m apart.
     """
     return [
         Job(method, row, speed, row_length=ROW_LENGTH)
@@ -486,8 +484,8 @@ def main() -> list[Job]:
 
 def stop_and_go() -> list[Job]:
     """
-    Every sweep method stopping and going, with stops tiling the reach (half steps were
-    cut 2026-12-01, with the side sweeps; `stop_step` still allows them).
+    Every sweep method stopping and going, with stops tiling the reach (`stop_step`
+    also allows half steps; the paper does not use them).
     """
     return [
         Job(method, row, None, 'stop and go', row_length=ROW_LENGTH)
@@ -499,8 +497,8 @@ def stop_and_go() -> list[Job]:
 def separated() -> list[Job]:
     """
     The joint schedule with the arms too far apart to reach each other, a bin each, at
-    the main speeds and rows (docs/plan.md, "Separated arms"). With nothing shared every
-    method behaves the same; the joint schedule makes the comparison with it direct.
+    the main speeds and rows. With nothing shared every method behaves the same; the joint
+    schedule makes the comparison with it direct.
     """
     return [
         Job(
@@ -519,7 +517,7 @@ def separated() -> list[Job]:
 def side() -> list[Job]:
     """
     One change at a time from the main setting, for the methods with a role in it.
-    Cut from the paper's sweep 2026-12-01 (8 pages leave no room); kept to run if needed.
+    Not part of the paper's sweep; kept to run if needed.
     """
     changes: tuple[dict[str, Any], ...] = (
         dict(n_arms=2),
