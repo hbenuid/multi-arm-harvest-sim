@@ -50,19 +50,26 @@ def harvest(job: Job):
     return result
 
 
-def check_against_record(result, job: Job) -> None:
+def _rounded(t: float | None) -> float | None:
+    """
+    A time rounded to the microsecond, or None for a trip that never got there.
+    """
+    return None if t is None else round(t, 6)
+
+
+def check_against_record(result, job: Job, *, experiment: str = 'main') -> None:
     """
     Stop if the rerun differs from the sweep's record of the same job.
     """
-    path = record_path(EXPERIMENTS_DIR / 'main', job)
+    path = record_path(EXPERIMENTS_DIR / experiment, job)
     if not path.exists():
         print(f'no record at {path}; not checked')
         return
     recorded = [
-        (p['arm'], p['apple'], p['outcome'], round(p['t_contact'], 6))
+        (p['arm'], p['apple'], p['outcome'], _rounded(p['t_contact']))
         for p in json.loads(path.read_text())['picks']
     ]
-    rerun = [(p.arm, p.apple, p.outcome, round(p.t_contact, 6)) for p in result.picks]
+    rerun = [(p.arm, p.apple, p.outcome, _rounded(p.t_contact)) for p in result.picks]
     if rerun != recorded:
         raise SystemExit(f'the rerun differs from {path}: not the run behind the results')
     print(f'same picks as the record ({len(rerun)} trips)')

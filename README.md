@@ -1,49 +1,91 @@
 # Obstacle-aware pick windows for multi-arm harvesting on a moving vehicle
 
-A simulation study: three robot arms on a vehicle pick apples from a fruit wall as the
-vehicle drives past. Each arm can reach each apple only during a pick window, and branches
-and trellis wires shorten or split those windows. The arms' reaches overlap and they share
-one bin. The planner uses the windows to decide which arm picks which apple, and when,
-without the arms hitting each other or the branches. Everything runs in MuJoCo with three
-UR5e arms; none of it has been run on real hardware.
+A simulation study. Three robot arms on a moving vehicle pick apples from a fruit wall. Their
+reaches overlap and they share one bin. The planner decides which arm picks which apple, and
+when, without the arms hitting each other or the branches.
 
-**[Read the paper (PDF, 8 pages)](paper/paper.pdf)**. Benjamin Hsu, final project for ME570
-Robot Motion Planning at Boston University, fall 2026.
+Built in MuJoCo with three UR5e arms. Not tested on real hardware.
+
+**[Read the paper (PDF, 8 pages)](paper/paper.pdf)** · Benjamin Hsu · ME570 Robot Motion
+Planning, Boston University, fall 2026
 
 <p align="center">
   <img src="docs/media/joint-schedule.gif" width="640"
        alt="Three UR5e arms on a vehicle driving along a trellised apple wall pick red apples with suction cups and drop them into one shared bin">
   <br>
-  <em>The joint schedule at work, seen from behind the vehicle, sped up.</em>
+  <em>The joint schedule at work, sped up.</em>
 </p>
 
 ## Results
 
-Over 95 seeded runs on five test rows, with the vehicle at 1.5 and 3 cm/s:
+From 95 seeded runs on five test rows, with the vehicle at 1.5 and 3 cm/s.
 
-- **A planner that ignores the branches promises more than it delivers.** It picks only
-  53–62% of the apples it sets out for, since every branch it touches ends a pick.
-- **Pick windows save planning time.** Taking turns with pick windows picks as many apples
-  as checking every trip for collisions, within the row-to-row noise, at about half the
-  planning time per decision.
-- **Choosing the arms' next trips together picks the most.** The joint schedule picks 21.9
-  and 22.8 apples per minute. That is 1.7–3.0 more than taking turns and 5.8–6.8 more than
-  waiting outside a shared zone, on every row. It picks more than fixed zones in 9 of 10 runs.
-- **The arms never collide.** In all 95 runs no two arms came closer than the 2 cm
-  clearance, and no method that knows the branches touched one.
-- **Overlapping arms make a shorter machine.** Arms spaced 2 m apart, so they never meet,
-  pick slightly more (23.8 against 21.9 apples per minute at 1.5 cm/s), but the machine is
-  5.0 m long instead of 2.6 m.
-- **Picking while moving beats stopping to pick.** At about the same average speed, the joint
-  schedule picks 21.9 apples per minute while moving and 14.7 when it stops to pick.
+### Ignoring branches doesn't pay
+
+A planner that ignores the branches picks only 53–62% of the apples it goes for. Touching a
+branch ends the pick.
+
+<p align="center">
+  <img src="docs/media/obstacle-blind.gif" width="480"
+       alt="The front arm reaches for an apple, touches a branch, stops and backs out without the apple">
+  <br>
+  <em>The front arm touches a branch, stops and loses the apple. 1.5x speed.</em>
+</p>
+
+### Choosing trips together picks the most
+
+The joint schedule picks 21.9–22.8 apples per minute: 1.7–3.0 more than taking turns and
+5.8–6.8 more than waiting outside a shared zone, on every row.
+
+<p align="center">
+  <img src="docs/media/joint-vs-wait-outside.gif" width="480"
+       alt="Two runs on the same row: above, the joint schedule keeps all three arms busy; below, wait outside leaves arms idle outside the shared zone">
+  <br>
+  <em>Same row, same 90 seconds. 9x speed.</em>
+</p>
+
+### Pick windows halve planning time
+
+Taking turns with pick windows picks about as many apples as checking every trip for
+collisions, with about half the planning time per decision.
+
+### The arms never collide
+
+In all 95 runs, no two arms came within 2 cm of each other, and no method that knows the
+branches touched one.
+
+### Overlapping arms make a shorter machine
+
+Arms 2 m apart never meet and pick a little more (23.8 against 21.9 apples per minute), but
+the machine is 5.0 m long instead of 2.6 m.
+
+<p align="center">
+  <img src="docs/media/overlap-vs-apart.gif" width="480"
+       alt="Two machines seen from the road: above, three overlapping arms on a 2.6 m machine; below, three arms 2 m apart on a 5.0 m machine">
+  <br>
+  <em>Same row, same minute, seen from the same distance. 6x speed.</em>
+</p>
+
+### Picking while moving beats stopping
+
+At about the same average speed, the joint schedule picks 21.9 apples per minute while moving
+and 14.7 when it stops to pick.
+
+<p align="center">
+  <img src="docs/media/moving-vs-stop-and-go.gif" width="480"
+       alt="Two runs side by side in time: above, the vehicle drives on while the arms pick; below, it parks, the arms pick everything in reach, and it drives to the next stop">
+  <br>
+  <em>One full stop-and-go cycle, about 5 minutes. 24x speed.</em>
+</p>
+
+### All methods
 
 <p align="center">
   <img src="docs/media/results.png" width="560"
        alt="Apples picked per minute for each method at 1.5 and 3 cm/s; the joint schedule is highest among overlapping arms, obstacle blind lowest">
   <br>
-  <em>Apples picked per minute over the middle of the row, mean and 95% interval over five
-  rows. (a) How the arms share the wall. (b) What each method knows about the branches.
-  The hollow markers are the picks obstacle blind planned.</em>
+  <em>Apples picked per minute, mean and 95% interval over five rows. Hollow markers: the
+  picks obstacle blind planned.</em>
 </p>
 
 <details>
@@ -78,62 +120,94 @@ schedule makes the same decisions as taking turns.
 
 ![Three UR5e arms 0.8 m apart on a vehicle beside a trellised apple wall, seen along the row and from above](paper/figures/scene.png)
 
-- **Pick windows per mode.** For each apple, arm and *mode* (one of five approach
-  directions and one of the UR5e's eight inverse-kinematics branches), the planner computes
-  the stretch of vehicle travel during which the arm can pick the apple without coming
-  within 2 cm of a branch, a wire or the vehicle. Branches block some apples outright,
-  shorten or split the windows of others, and close 14% of all modes.
-- **Deadlines.** Each arm picks first the apple whose last chance to be picked comes soonest
-  (earliest deadline first).
-- **Trips.** RRT-Connect with shortcutting plans the travel to and from the apple, our own
-  implementation of TOPP-RA (checked against the toppra library) times it within the UR5e's
-  joint limits, and the pull follows the moving apple with analytic inverse kinematics.
-- **Keeping the arms apart.** Each arm's committed motion is a timeline. A new plan is
-  committed only if a timed check shows it stays 2 cm from every other arm. The check
-  steps through time by conservative advancement with MuJoCo's exact distances, and the
-  paper proves how far the gap can shrink between steps.
-- **Joint schedule.** When an arm comes free, the planner chooses the next trips of every
-  arm that has not set off in one decision. It gives a trip to as many arms as possible, and
-  then picks the trips that land soonest.
+### Pick windows
+
+For each apple, the planner works out when the arm can pick it without coming within 2 cm of
+a branch, a wire or the vehicle, for each approach direction and arm posture. Branches block
+some apples outright and cut or split the windows of others.
+
+<p align="center">
+  <img src="docs/media/windows.gif" width="480"
+       alt="Pick windows of ten apples for one arm: a line for the vehicle sweeps across, windows turn solid while open, and dots mark picks">
+  <br>
+  <em>One arm, ten apples. A window is solid while it is open.</em>
+</p>
+
+<details>
+<summary>Windows by approach direction and posture (paper figure)</summary>
 
 <p align="center">
   <img src="docs/media/windows.png" width="480"
        alt="Pick windows of 18 apples with and without branches, and the windows of one apple broken down by approach direction and arm posture">
   <br>
-  <em>(a) Pick windows of the front arm along a stretch of one row, gray without branches
-  and blue with them. (b) One apple, mode by mode. Branches close 8 of its 38 modes, but its
-  overall window barely changes.</em>
+  <em>(a) The front arm along a stretch of one row: gray without branches, blue with them. (b) One apple, mode by mode. Branches close 8 of its 38 modes, but its overall window barely changes.</em>
 </p>
+
+</details>
+
+### Deadlines
+
+Each arm picks the apple whose last chance comes soonest.
+
+### Trips
+
+RRT-Connect plans the path, TOPP-RA times it within the UR5e's joint limits, and the suction
+cup follows the moving apple during the pull.
+
+<p align="center">
+  <img src="docs/media/pick.gif" width="480"
+       alt="Close-up of the front arm: it reaches an apple, pulls it off while the vehicle moves, and carries it to the bin">
+  <br>
+  <em>One trip of the front arm, real time.</em>
+</p>
+
+### Keeping the arms apart
+
+A plan is kept only if a timed check, using MuJoCo's exact distances, shows it stays 2 cm from
+every other arm.
+
+<p align="center">
+  <img src="docs/media/arms-close.gif" width="480"
+       alt="Three arms working side by side over the shared bin, with a live readout of the smallest gap between them">
+  <br>
+  <em>The closest the arms came in one test run. Real time.</em>
+</p>
+
+### Joint schedule
+
+When an arm comes free, the next trips of every arm that hasn't set off are chosen together:
+first as many busy arms as possible, then the trips that land soonest.
 
 ## Run it
 
-Only [uv](https://docs.astral.sh/uv/) has to be installed by hand. `uv sync` installs
-Python 3.12 and the packages pinned in `uv.lock`: MuJoCo, NumPy, SciPy, Matplotlib, imageio
-with ffmpeg, TOPP-RA and ur-analytic-ik, plus pytest, Hypothesis, ruff and ty for
-development. The UR5e model is in `assets/`.
+You only need [uv](https://docs.astral.sh/uv/).
 
 ```bash
 git clone https://github.com/hbenuid/multi-arm-harvest-sim.git
 cd multi-arm-harvest-sim
-uv sync                       # install Python 3.12 and every dependency
-export MUJOCO_GL=egl          # render without a display
+uv sync                  # Python 3.12 and every dependency
+export MUJOCO_GL=egl     # render without a display
+
+# Three arms harvest 2 m of row, about 7 minutes -> results/harvest_3arms.mp4
+uv run python scripts/run_harvest.py --arms 3 --method "joint schedule"
 ```
 
-### Try it
+<details>
+<summary>More to try</summary>
 
 ```bash
 uv run python scripts/render_scene.py --arms 3   # the scene -> results/scene.png
 uv run python scripts/plot_windows.py            # pick windows of one row -> results/windows.png
-uv run python scripts/watch_run.py               # run and replay a harvest in MuJoCo's viewer (needs a display)
-
-# Three arms harvest 2 m of row with the joint schedule, about 7 minutes -> results/harvest_3arms.mp4
-uv run python scripts/run_harvest.py --arms 3 --method "joint schedule"
+uv run python scripts/watch_run.py               # replay a harvest in MuJoCo's viewer (needs a display)
 ```
 
-### Make the paper's figures
+</details>
 
-`main_results.py` makes every figure, table and quoted number of the paper from the run
-records of its 95 runs. The records are in the
+<details>
+<summary>Reproduce the paper</summary>
+
+`main_results.py` makes every figure, table and number in the paper from the records of its
+95 runs, which are in the
 [`v1.0` release](https://github.com/hbenuid/multi-arm-harvest-sim/releases/tag/v1.0):
 
 ```bash
@@ -143,51 +217,50 @@ uv run python main_results.py --no-render     # every table, number and plot, in
 uv run python main_results.py                 # also the two MuJoCo pictures, about 45 minutes
 ```
 
-The figures, tables and `numbers.tex` (every number the text quotes) go to
-`paper/figures/`. The full run also renders the scene and reruns one test run for the
-frames strip, and checks that the rerun picks exactly as its record.
+Output goes to `paper/figures/`. The full run also reruns one test run and checks that it
+picks exactly as its record.
 
-### Where the numbers come from
-
-Every run is seeded, so a rerun gives the same picks, by the same arms, at the same times.
-The paper's results are 95 runs in three experiments. If their records are missing,
-`main_results.py` runs the experiments first, which takes about 13 hours on a 24-thread
-desktop. To run them by hand:
+**Rerunning the experiments.** Every run is seeded, so a rerun gives the same picks, by the
+same arms, at the same times. Without the records, `main_results.py` runs the experiments
+first: about 13 hours on a 24-thread desktop. By hand:
 
 ```bash
 uv run python scripts/run_experiment.py main --dry-run   # the jobs and a rough cost
 uv run python scripts/run_experiment.py main             # 60 runs
 uv run python scripts/run_experiment.py stop-and-go      # 25 runs
 uv run python scripts/run_experiment.py separated        # 10 runs
-uv run python scripts/sweep_report.py                    # the results tables from the records
+uv run python scripts/sweep_report.py                    # the results tables
 ```
 
-The records say which code made them. The obstacle-blind runs come from commit `84278d1`
-and the others from `bb1233e`, which differ only in the obstacle-blind method. Later
-commits restyle the code without changing what it computes. Rerunning one job per method
-with today's code gives the same picks as the records. The runner treats a record from
-other code as stale, so rerunning over the old records needs `--rerun-stale`.
+The records say which code made them: obstacle blind from commit `84278d1`, the rest from
+`bb1233e`. These differ only in the obstacle-blind method, and later commits don't change
+what the code computes. The runner treats records from other code as stale, so rerunning
+over them needs `--rerun-stale`.
 
 Other numbers in the paper come from `scripts/time_windows.py` (time to compute pick
 windows) and `scripts/count_arm_checks.py` (arm-to-arm checks per motion).
 
-### Checks
+**The README's GIFs** come from the same test runs, rerun and checked against their records:
+
+```bash
+uv run python scripts/make_readme_gifs.py --runs-only   # about 1 hour
+uv run python scripts/make_readme_gifs.py               # -> docs/media/
+```
+
+</details>
+
+<details>
+<summary>Tests, checks and building the paper</summary>
 
 ```bash
 uv run pytest                 # 431 tests, about 40 minutes
 uv run ruff format --check .
 uv run ruff check .
 uv run ty check
-```
-
-The code is formatted and linted with ruff, in the style of the ME570 homework, and
-type-checked with ty.
-
-### Build the paper
-
-```bash
 cd paper && latexmk && cp build/main.pdf paper.pdf
 ```
+
+</details>
 
 ## Layout
 
