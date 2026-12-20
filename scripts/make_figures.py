@@ -1,5 +1,5 @@
 """
-Every figure and table of the paper, from the sweep's records (M4), into paper/figures/.
+Every figure and table of the paper, from the sweep's records, into paper/figures/.
 
     uv run python scripts/make_figures.py              # all of them
     uv run python scripts/make_figures.py --no-render  # skip the MuJoCo pictures
@@ -15,7 +15,7 @@ Every figure and table of the paper, from the sweep's records (M4), into paper/f
 - frames.png         frames of a test run of the joint schedule (scripts/render_frames.py)
 - windows.pdf        pick windows of a stretch of a sweep row, and one apple mode by mode
 
-Every number is over the middle of the row (docs/plan.md, "Metrics"); intervals are 95%
+Every number is over the middle of the row (1 m to 9 m of a 10 m row); intervals are 95%
 t-intervals over the 5 rows; methods are compared pair by pair on the same rows.
 """
 

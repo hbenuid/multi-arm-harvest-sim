@@ -1,8 +1,8 @@
 """
-Separated arms (docs/plan.md, "Separated arms"): the same three arms 2 m apart, too far
-to reach each other, each with a bin of its own behind it. Checked: the bins and drop
-spots, that the default layout keeps its one shared bin, that neighbours' reaches do not
-overlap, and an end-to-end run checked by the independent replays.
+Separated arms: the same three arms 2 m apart, too far to reach each other, each with a
+bin of its own behind it. Checked: the bins and drop spots, that the default layout keeps
+its one shared bin, that neighbours' reaches do not overlap, and an end-to-end run checked
+by the independent replays.
 """
 
 from typing import Any

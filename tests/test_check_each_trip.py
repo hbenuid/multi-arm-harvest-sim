@@ -1,9 +1,9 @@
 """
-Check each trip (docs/plan.md, "Methods compared"): take turns choosing apples by the
-windows that ignore the branches, with every motion, the pull included, checked against
-them. Safety is what matters here: its windows do not vouch for anything, so a motion the
-checks miss would reach the branches. Checked by the independent replays of every arm's
-whole run, against the take-turns run on the same row.
+Check each trip: take turns choosing apples by the windows that ignore the branches, with
+every motion, the pull included, checked against them. Safety is what matters here: its
+windows do not vouch for anything, so a motion the checks miss would reach the branches.
+Checked by the independent replays of every arm's whole run, against the take-turns run on
+the same row.
 """
 
 import numpy as np

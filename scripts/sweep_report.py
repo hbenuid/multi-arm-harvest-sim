@@ -1,13 +1,13 @@
 """
-What the sweep says (M3b): the results tables, from the records in
+What the sweep says: the results tables, from the records in
 results/experiments/{main,stop-and-go,separated,side}/runs/ (whatever has landed so far).
 
     uv run python scripts/sweep_report.py                 # prints the tables
     uv run python scripts/sweep_report.py --json out.json # and saves the numbers
 
-Every number is over the middle of the row (1 m to 9 m of a 10 m row; docs/plan.md,
-"Metrics"). Methods are compared on the same rows and draws, so differences are paired by
-row; intervals are 95% t-intervals over rows.
+Every number is over the middle of the row (1 m to 9 m of a 10 m row). Methods are
+compared on the same rows and draws, so differences are paired by row; intervals are 95%
+t-intervals over rows.
 """
 
 import argparse
@@ -27,7 +27,7 @@ from harvest.metrics import middle_rates, stretch  # noqa: E402
 from harvest.planners.zones import METHODS  # noqa: E402
 
 FAILED = ('hit', 'dropped', 'stopped')  # obstacle blind: planned, then lost
-RERUN_METHODS = ('obstacle blind',)  # rerun after a fix to its own code (docs/plan.md)
+RERUN_METHODS = ('obstacle blind',)  # rerun after a fix to its own code
 
 
 def load(name):
@@ -41,8 +41,8 @@ def load(name):
     records = [json.loads(p.read_text()) for p in sorted(runs.glob('*.json'))]
     errors = sorted(p.name for p in runs.glob('*.error.txt'))
     # Every method's records come from one version of the code, and every method but
-    # those rerun after a fix to their own code from the same one (docs/plan.md: obstacle
-    # blind, rerun 2026-12-02 after a fix to what it does after a touch).
+    # those rerun after a fix to their own code from the same one (obstacle blind, rerun
+    # after a fix to what it does after a touch).
     codes = {}
     for r in records:
         codes.setdefault(r['job']['method'], set()).add(r['code'])

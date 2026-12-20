@@ -1,5 +1,5 @@
 """
-Joint schedule: choose the next trip of every free arm at once (decided 2026-11-30).
+Joint schedule: choose the next trip of every free arm at once.
 
 Taking turns lets each arm, when it comes free, take the most urgent apple for itself and
 only then look at whether that clashes with its neighbours; the arms end up waiting for
@@ -9,7 +9,7 @@ Vougioukas 2025). Here, whenever an arm comes free, every arm that has not set o
 (free ones, and ones whose next trip is planned but not started) gets its options planned
 on its own: a trip to each of its best apples, keeping the trip it has (if any), or none.
 This module picks one option per arm: different apples, every pair of arms clear of each
-other, the most trips, then the earliest landings in sum (the user's choice: most picks).
+other, the most trips (picks count most), then the earliest landings in sum.
 
 Doing nothing new is always among the options and was clear before, so a choice always
 exists. The caller plans each option against the arms that are under way, and checks

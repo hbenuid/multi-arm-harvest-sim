@@ -16,7 +16,7 @@ since the arm must reconfigure (for example flip its elbow) on the way back.
 
 With several arms, an apple's deadline for the ranking is its last chance on any arm that
 may still try it (`last_chance`): the front arm then goes first for apples the rear arm
-cannot reach, and leaves the rest for later (docs/plan.md, decided 2026-11-29).
+cannot reach, and leaves the rest for later.
 """
 
 from __future__ import annotations

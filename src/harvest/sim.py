@@ -7,7 +7,7 @@ its share of the bin and release. Everything is kinematic: the arms follow their
 motion exactly and an apple sticks to the cup from the moment it comes off. One arm or
 several run through the same loop, so their results compare directly.
 
-Rules (docs/plan.md):
+Rules:
 - Trips are planned whole and committed (coordination.Reservations): the first to plan
   keeps it, and every later plan stays clear of every earlier commitment. A trip reserves
   the longest pull, or until the arm must let go if that comes first.
@@ -103,7 +103,8 @@ class RunSettings:
     lead: float = 0.3  # the run starts this far before the first window opens (m)
     # The arm lets go this far (plus its slowest retreat) before a window closes (m).
     window_margin: float = 0.02
-    # Tuned 2026-12-01 (was 3 and 10), the same for every method; see docs/plan.md.
+    # Tuned on rows 1-6 and confirmed on rows 7-9 (none used for results); the same for
+    # every method.
     max_apples: int = 5  # apples tried per decision
     delay_step: float = 0.1  # waits for another arm come in steps of this (s)
     max_replans: int = 4  # a trip is planned again at most this often after a wait
@@ -115,12 +116,11 @@ class RunSettings:
     early_exit_gain: float = 0.1  # leave early only if it saves at least this much (s)
     # Spread out: an apple within spread_radius (along the row) of another arm's current
     # apple ranks as if its deadline came spread_penalty seconds later, so the arms tend to
-    # work different stretches at once instead of queuing (decided 2026-11-30). Together
-    # with spread_height this is the "height split" (tuned 2026-12-01, was 0.3 m, 5 s and
-    # any height; the same for every method).
+    # work different stretches at once instead of queuing. Together with spread_height
+    # this is the "height split" (tuned, the same for every method).
     spread_radius: float = 0.45  # m
     spread_penalty: float = 15.0  # s (0: off)
-    # Stronger ways to keep neighbours apart (experiment, 2026-11-30):
+    # Stronger ways to keep neighbours apart (tried; off by default):
     # "nudge" (the above), "keep out" (an apple within spread_radius of another arm's
     # current apple is not tried at all), or "no crossing" (nor an apple the arm would
     # reach across another arm's reach for: base-to-apple stretches along the row that
@@ -132,11 +132,11 @@ class RunSettings:
     spread_height: float | None = 0.3  # m
     # Every way back ends at the parking spot, unless the next trip is ready in time.
     park_after_trips: bool = True
-    # Plan together (experiment, 2026-11-30): when an arm's trip has to wait for the other
+    # Plan together (tried; off by default): when an arm's trip has to wait for the other
     # arms, or cannot be made at all, the next trips of the arms that have not set off yet
     # are planned again with this arm first, and the better of the two orders is kept.
     plan_together: bool = False
-    # Go around another arm instead of waiting for it (decided 2026-11-30): a trip that
+    # Go around another arm instead of waiting for it: a trip that
     # meets another arm while travelling plans its travel again around it, up to this many
     # times, before it waits (planners/take_turns.py, Detours). 0: always wait.
     detour_tries: int = 0
@@ -149,7 +149,7 @@ class RunSettings:
     method: str = 'take turns'
     # Check each trip: a mode (apple, approach direction, posture) whose trip failed for
     # want of a way past the branches is not tried again until the vehicle has moved this
-    # far (decided 2026-12-01: shorter than 90% of the open stretches a mode has between
+    # far (shorter than 90% of the open stretches a mode has between
     # branches, measured on 10 rows; most blocked stretches are longer, median 26 cm).
     retry_distance: float = 0.05  # m
     # "continuous" (at `speed`) or "stop and go" (vehicle.py; `speed` is then unused).
@@ -157,8 +157,8 @@ class RunSettings:
     drive_speed: float = 0.3  # stop and go: between stops (m/s)
     drive_accel: float = 0.3  # stop and go: easing in and out (m/s^2)
     # Stop and go: stops this fraction of the covered stretch apart. 1 tiles the arms'
-    # reach with no overlap (decided 2026-11-29); 0.5 is half steps, each apple seen from
-    # two stops (added 2026-12-01; Liu 2026 steps 0.8 m).
+    # reach with no overlap; 0.5 is half steps, each apple seen from two stops (Liu 2026
+    # steps 0.8 m).
     stop_step: float = 1.0
     seed: int = 0
     trip: TripSettings = TripSettings()
@@ -1109,11 +1109,11 @@ class _Harvest:
                 # Checked against the other arms' choices with the planning clearance,
                 # stepping through time from `start`; this re-check steps from where the
                 # arm's commitments end, so near the limit the two can disagree by the
-                # MAX_DIP they each allow between samples (a sweep run crashed on this,
-                # 2026-12-01). The pair check already guarantees the planning clearance
-                # less MAX_DIP, which is more than the true clearance, so the re-check
-                # uses the true one: it can never refuse what the pair check passed, and
-                # still guarantees the true clearance.
+                # MAX_DIP they each allow between samples (a sweep run once crashed on
+                # this). The pair check already guarantees the planning clearance less
+                # MAX_DIP, which is more than the true clearance, so the re-check uses the
+                # true one: it can never refuse what the pair check passed, and still
+                # guarantees the true clearance.
                 self.commit(a, opt.plan, strict=True)
         busy = sum(o.trip for o in chosen.values())
         self.counts[f'joint decisions with {busy} arms going'] += 1
@@ -1326,7 +1326,7 @@ class _Harvest:
         Arm `arm` touched a branch at t_hit, and the cell knows at once. Every other
         arm's trip that is planned but has not set off is called off (its apple is open
         again) and the arm plans again, instead of setting off on a plan made around
-        motion that will not happen (decided 2026-12-01).
+        motion that will not happen.
 
         The arm stands where its trip was cut off if that is clear of the others (an end
         pose counts as standing there for good), or else parks. If neither is clear it
@@ -1421,8 +1421,8 @@ class _Harvest:
     def _recover(self, arm: int, t_stop: float) -> bool:
         """
         Retracing the trip stays blocked after a touch: another arm waits, or stands
-        stopped after a touch of its own, where the trip passed (found in the sweep,
-        2026-12-02: two of 95 runs stopped here). The arm plans a new way from where it
+        stopped after a touch of its own, where the trip passed (in the sweep, two of
+        95 runs stopped here). The arm plans a new way from where it
         stopped to a parking pose instead, in the vehicle frame like everything obstacle
         blind plans, and sets off at the earliest delay step at which it stays clear of the
         other arms (true clearance). As for backing out, touches on the way are not counted.

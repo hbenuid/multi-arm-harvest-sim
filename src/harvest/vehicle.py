@@ -4,11 +4,11 @@ How the vehicle moves along the row: at a constant speed, or stop-and-go.
 Both give the vehicle position at any time (x) and, for planning, the time at which the
 vehicle reaches a position (t_at).
 
-Stop-and-go (docs/plan.md, decided 2026-11-29): the vehicle parks while the arms pick
-everything in reach, then drives to the next stop, easing in and out: constant
-acceleration up to the drive speed, cruise, constant deceleration (a triangle when the
-step is too short to reach the drive speed). While the arms plan, the vehicle stays at
-the current stop: it only moves on once they are done, so a plan never sees it move.
+Stop-and-go: the vehicle parks while the arms pick everything in reach, then drives to
+the next stop, easing in and out: constant acceleration up to the drive speed, cruise,
+constant deceleration (a triangle when the step is too short to reach the drive speed).
+While the arms plan, the vehicle stays at the current stop: it only moves on once they are
+done, so a plan never sees it move.
 """
 
 from __future__ import annotations

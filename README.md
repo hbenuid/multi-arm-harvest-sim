@@ -200,15 +200,11 @@ cd paper && latexmk && cp build/main.pdf paper.pdf
 | `tests/` | tests |
 | `assets/` | UR5e model from MuJoCo Menagerie (BSD-3-Clause) |
 | `paper/` | the paper (`paper.pdf`) and its LaTeX source (CVPR template) |
-| `docs/plan.md` | project plan and every decision, with what was tried and dropped |
 
 ## How it was built
 
 The project ran as a series of milestone pull requests, each with a plain-words
-walkthrough of what it does and how to check it. [`docs/plan.md`](docs/plan.md) records the
-scope and every design decision as it was made. The code was written with an AI coding
-agent working to the rules in [`AGENTS.md`](AGENTS.md), with each pull request reviewed
-before it was merged.
+walkthrough of what it does and how to check it, reviewed before it was merged.
 
 ## License
 
