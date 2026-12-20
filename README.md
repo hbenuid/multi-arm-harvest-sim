@@ -112,8 +112,8 @@ with ffmpeg, TOPP-RA and ur-analytic-ik, plus pytest, Hypothesis, ruff and ty fo
 development. The UR5e model is in `assets/`.
 
 ```bash
-git clone https://github.com/hbenuid/ME570-Final-Project.git
-cd ME570-Final-Project
+git clone https://github.com/hbenuid/multi-arm-harvest-planner.git
+cd multi-arm-harvest-planner
 uv sync                       # install Python 3.12 and every dependency
 export MUJOCO_GL=egl          # render without a display
 ```
@@ -133,10 +133,10 @@ uv run python scripts/run_harvest.py --arms 3 --method "joint schedule"
 
 `main_results.py` makes every figure, table and quoted number of the paper from the run
 records of its 95 runs. The records are in the
-[`v1.0` release](https://github.com/hbenuid/ME570-Final-Project/releases/tag/v1.0):
+[`v1.0` release](https://github.com/hbenuid/multi-arm-harvest-planner/releases/tag/v1.0):
 
 ```bash
-curl -LO https://github.com/hbenuid/ME570-Final-Project/releases/download/v1.0/run-records.zip
+curl -LO https://github.com/hbenuid/multi-arm-harvest-planner/releases/download/v1.0/run-records.zip
 unzip run-records.zip                         # -> results/experiments/
 uv run python main_results.py --no-render     # every table, number and plot, in seconds
 uv run python main_results.py                 # also the two MuJoCo pictures, about 45 minutes
