@@ -1,12 +1,6 @@
-% References for the ME570 paper.
-%
-% Sources:
-%   * "Lit review": the 13 references from the submitted literature review.
-%   * "Lit check 2026-11-26": checked against Crossref, the publisher or arXiv
-%     by a research agent, from abstracts unless noted. Entries marked VERIFY
-%     still need a check of the fields named in the comment.
+% References for the paper, grouped by topic.
 
-% ===================================================== Lit review (conveyor)
+% ====================================== Moving targets, motion planning, sequencing
 
 @inproceedings{akinola2021dynamic,
   author    = {Akinola, I. and Xu, J. and Song, S. and Allen, P. K.},
@@ -134,11 +128,8 @@
   year      = {2018}
 }
 
-% ======================================= Lit check 2026-11-26: multi-arm harvesting
+% ============================================================= Multi-arm harvesting
 
-% Read in full (published RA-L version, 2026-12-02). Simulation only. Fixed
-% frames along the row; the Cartesian arms stacked in a frame share it and
-% yield vertically. Assumes no branch blocks a fruit.
 @article{zhu2026fast,
   author  = {Zhu, Yuankai and Vougioukas, S. G.},
   title   = {Fast Scheduling and Trajectory Planning for Robotic Fruit Harvesters With Multiple {Cartesian} Arms},
@@ -187,9 +178,6 @@
   doi     = {10.1016/j.compag.2023.108023}
 }
 
-% Read in full (2026-12-02). Four 3-DoF revolute arms; the platform stops to
-% pick and advances 300 mm per round; arms kept 150 mm apart; a torque limit
-% aborts a move that hits the canopy.
 @article{williams2019robotic,
   author  = {Williams, H. A. M. and Jones, M. H. and Nejati, M. and Seabright, M. J. and Bell, J. and Penhall, N. D. and Barnett, J. J. and Duke, M. D. and Scarfe, A. J. and Ahn, H. S. and Lim, J. and MacDonald, B. A.},
   title   = {Robotic Kiwifruit Harvesting Using Machine Vision, Convolutional Neural Networks, and Robotic Arms},
@@ -241,9 +229,6 @@
   doi     = {10.3390/agriculture15060588}
 }
 
-% Read in full (2026-12-02). Two 4-DoF arms 7 mm apart for maximum overlap;
-% one shared vacuum, so one arm detaches at a time; parked at each tree; no
-% branch avoidance (branches and leaves: over half of the failed picks).
 @article{lammers2024development,
   author  = {Lammers, K. and Zhang, K. and Zhu, K. and Chu, P. and Li, Z. and Lu, R.},
   title   = {Development and Evaluation of a Dual-Arm Robotic Apple Harvesting System},
@@ -265,8 +250,6 @@
   doi     = {10.3390/plants14172798}
 }
 
-% Read in full (2026-11-26). Parked tracked platform, two 4-DOF arms, overlap
-% coordinated by temporal staggering; arm-to-arm collisions only, no crop obstacles.
 @article{lu2026closed,
   author  = {Lu, X. and Zhang, Y. and Xian, J. and Wang, Q. and Wang, X. and Wang, X.},
   title   = {A Closed-Loop Spatial--Temporal--Path--Execution Coordination Framework for Dual-Arm Tomato Harvesting in Constrained Shared Workspaces},
@@ -277,8 +260,6 @@
   doi     = {10.1016/j.biosystemseng.2026.104590}
 }
 
-% Read in full (2026-11-26). Two 3-DOF Cartesian arms with separate areas on a
-% continuously moving asparagus harvester; no obstacles.
 @article{zhang2025parallel,
   author  = {Zhang, P. and Dai, N. and Wang, Z. and Yuan, J. and Xin, Z. and Liu, X. and Papadakis, G.},
   title   = {A Parallel Dual-Arm Robotic Control Method of White Asparagus Based on Moving-Looking-Harvesting Coordination and Asynchronous Harvest Cooperation},
@@ -289,8 +270,6 @@
   doi     = {10.1016/j.compag.2025.110046}
 }
 
-% Read in full (2026-11-26). Two 6-DOF arms with overlapping reach on a
-% stop-and-go strawberry platform; waiting-based conflict avoidance.
 @article{liu2026conflict,
   author  = {Liu, X. and Song, Z. and Tan, Y. and Yang, S. and Ma, Y.},
   title   = {Conflict Avoidance Task Planning Strategy for Dual-Arm Cooperative Strawberry Harvesting Robots},
@@ -301,7 +280,6 @@
   doi     = {10.1016/j.compag.2025.111067}
 }
 
-% The next five come from the reference list of lu2026closed (not read yet).
 @article{chen2026dual,
   author  = {Chen, B. and Gong, L. and Xie, S. and Zhao, X. and Gao, P. and Luo, H. and Luo, C. and Li, Y. and Liu, C.},
   title   = {Dual-Arm Coordination of a Tomato Harvesting Robot with Subtask Decoupling and Synthesizing},
@@ -356,7 +334,7 @@
   doi     = {10.3390/biomimetics9020105}
 }
 
-% ============================== Lit check: picking order, vehicle speed, branches
+% =========================================== Picking order, vehicle speed, branches
 
 @article{kurtser2020planning,
   author  = {Kurtser, P. and Edan, Y.},
@@ -398,8 +376,6 @@
   doi     = {10.1002/rob.21525}
 }
 
-% Read in full (2026-12-02). One 9-DoF arm in simulation; picks a
-% collision-free grasp pose, then bi-RRT; 63% success, limited by grasp poses.
 @article{bac2016analysis,
   author  = {Bac, C. W. and Roorda, T. and Reshef, R. and Berman, S. and Hemming, J. and van Henten, E. J.},
   title   = {Analysis of a Motion Planning Problem for Sweet-Pepper Harvesting in a Dense Obstacle Environment},
@@ -410,7 +386,6 @@
   doi     = {10.1016/j.biosystemseng.2015.07.004}
 }
 
-% Authors and issue checked on Crossref (2026-12-02).
 @article{vanhenten2003collision,
   author  = {Van Henten, E. J. and Hemming, J. and Van Tuijl, B. A. J. and Kornet, J. G. and Bontsema, J.},
   title   = {Collision-Free Motion Planning for a Cucumber Picking Robot},
@@ -422,8 +397,6 @@
   doi     = {10.1016/S1537-5110(03)00133-8}
 }
 
-% Read in full (2026-12-02): rigid branches are modelled explicitly
-% (digitized trees); static reachability only, no motion or timing.
 @article{arikapudi2021robotic,
   author  = {Arikapudi, Rajkishan and Vougioukas, Stavros G.},
   title   = {Robotic Tree-Fruit Harvesting with Telescoping Arms: A Study of Linear Fruit Reachability Under Geometric Constraints},
@@ -434,7 +407,7 @@
   doi     = {10.1109/ACCESS.2021.3053490}
 }
 
-% ========================================= Lit check: general multi-arm coordination
+% =================================================== General multi-arm coordination
 
 @article{lai2025roboballet,
   author  = {Lai, M. and Go, K. and Li, Z. and Kr{\"o}ger, T. and Schaal, S. and Allen, K. and Scholz, J.},
@@ -456,9 +429,6 @@
   doi     = {10.1007/s10514-019-09832-9}
 }
 
-% Read in full (2026-12-02). Two UR5 arms, conveyor and moving trays,
-% simulation; only obstacle is the belt; arms kept apart at the end effectors;
-% the schedule ignores when objects leave reach.
 @article{tika2020optimal,
   author  = {Tika, A. and Gafur, N. and Yfantis, V. and Bajcinca, N.},
   title   = {Optimal Scheduling and Model Predictive Control for Trajectory Planning of Cooperative Robot Manipulators},
@@ -470,7 +440,7 @@
   doi     = {10.1016/j.ifacol.2020.12.2136}
 }
 
-% ================================================================ Software
+% ========================================================================= Software
 
 @inproceedings{todorov2012mujoco,
   author    = {Todorov, Emanuel and Erez, Tom and Tassa, Yuval},
