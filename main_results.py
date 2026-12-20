@@ -5,9 +5,10 @@ Make every figure of the paper, with its tables and quoted numbers, into paper/f
     uv run python main_results.py --no-render  # skip the two MuJoCo pictures (fast)
 
 The figures are made from the run records of the paper's 95 runs, in
-results/experiments/{main,stop-and-go,separated}/runs/. The submitted ZIP file includes
-them. If an experiment's records are missing, this script runs that experiment first,
-which takes hours (about 13 hours for all three on a 24-thread desktop).
+results/experiments/{main,stop-and-go,separated}/runs/. They are in run-records.zip of the
+repository's v1.0 release on GitHub, to be unzipped in the repository's root. If an
+experiment's records are missing, this script runs that experiment first, which takes hours
+(about 13 hours for all three on a 24-thread desktop).
 """
 
 import argparse

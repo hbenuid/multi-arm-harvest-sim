@@ -16,9 +16,11 @@ videos/
 # LaTeX build output
 paper/build/
 
-# Reference PDFs stay on this machine (copyright): the lit review, downloaded papers
+# Reference PDFs stay on this machine (copyright): the lit review, downloaded papers...
 *.pdf
 !paper/figures/*.pdf
+# ...except our own paper, built from paper/main.tex
+!paper/paper.pdf
 
 # Editors / OS
 .vscode/
