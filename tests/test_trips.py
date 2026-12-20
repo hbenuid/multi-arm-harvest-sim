@@ -337,7 +337,7 @@ def test_a_slowed_approach_still_starts_inside_the_window(monkeypatch):
 
 
 def test_a_departure_a_fraction_of_a_microsecond_after_ready_still_joins_up():
-    # Regression (sweep, 2026-12-02): the arm set off 0.78 us after it was ready; with no
+    # Regression (from the sweep): the arm set off 0.78 us after it was ready; with no
     # wait in between, the trip did not join the arm's timeline (gaps over 1e-9 s are
     # refused) and the run stopped.
     from harvest import trips

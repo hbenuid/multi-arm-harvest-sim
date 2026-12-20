@@ -1,6 +1,5 @@
 """
-Metrics over the middle of the row, and the 95% speed read off a speed curve
-(docs/plan.md, "Metrics", decided 2026-12-01).
+Metrics over the middle of the row, and the 95% speed read off a speed curve.
 
 A real row is about 100 m long, so its two ends hardly matter; a simulated row of a few
 metres is mostly ends: at the start the arms wait for the first apples, and the first
@@ -68,7 +67,7 @@ def _counts(record: dict, lo: float, hi: float) -> tuple[int, int]:
     inside = (x >= lo) & (x < hi)
     # "Reachable" keeps the 2 cm clearance from branches. Obstacle blind stops only at a
     # touch, so it can pick an apple no careful arm reaches by passing closer (1-3 per run
-    # in the sweep, 2026-12-02): it counts as picked, and the denominator stays the same
+    # in the sweep): it counts as picked, and the denominator stays the same
     # for every method on the row. For any other method it would be a bug.
     method = record.get('job', {}).get('method')
     if method != 'obstacle blind' and np.any(picked & ~reachable):

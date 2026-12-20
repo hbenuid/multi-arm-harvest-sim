@@ -1,8 +1,7 @@
 """
 Arms that share space: arm-to-arm checks on timed motions, and commitments.
 
-Each arm's committed motion is a Timeline, consecutive segments in absolute time. The rules
-(docs/plan.md, decided 2026-11-29):
+Each arm's committed motion is a Timeline, consecutive segments in absolute time. The rules:
 
 - First to plan keeps it. A plan is committed only if it stays clear of every other arm's
   commitments (Reservations.commit), and nothing ever changes another arm's commitments.

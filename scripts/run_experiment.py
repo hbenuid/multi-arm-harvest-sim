@@ -2,9 +2,9 @@
 Run a named experiment (harvest/experiments.py) in parallel; records go to
 results/experiments/<name>/runs/.
 
-    uv run python scripts/run_experiment.py pilot --dry-run    # the jobs and a rough cost
-    uv run python scripts/run_experiment.py pilot              # 22 runs at once
-    uv run python scripts/run_experiment.py pilot --workers 8
+    uv run python scripts/run_experiment.py main --dry-run     # the jobs and a rough cost
+    uv run python scripts/run_experiment.py main               # 22 runs at once
+    uv run python scripts/run_experiment.py main --workers 8
     uv run python scripts/run_experiment.py main --snapshot    # from a frozen copy
 
 Runs that already have a record from today's code are skipped, so a stopped experiment
@@ -12,7 +12,7 @@ picks up where it left off. A record from other code stops the script (--rerun-s
 those jobs again).
 
 --method runs only that method's jobs (repeatable), e.g. to rerun one method after a fix
-that touches only it (with --rerun-stale its records are replaced; docs/plan.md).
+that touches only it (with --rerun-stale its records are replaced).
 
 --snapshot runs the experiment from a frozen copy of the last commit (a git worktree in
 .cache/sweeps/), writing to this checkout's results/, so editing the code while a
@@ -29,7 +29,7 @@ from collections import Counter
 os.environ.setdefault('MUJOCO_GL', 'egl')
 # One thread per run for numpy's and scipy's math libraries (set before they load): with
 # ~22 runs on 24 hardware threads, their helper threads only spin and steal CPU from the
-# runs (found 2026-12-01: load 91, a third of each worker's CPU in helpers).
+# runs (measured: load 91, a third of each worker's CPU in helpers).
 for _var in ('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS', 'MKL_NUM_THREADS'):
     os.environ.setdefault(_var, '1')
 

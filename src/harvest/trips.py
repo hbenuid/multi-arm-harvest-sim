@@ -643,8 +643,8 @@ def plan_outbound(
             # Hold until setting off whenever the gap is more than the tolerance timelines
             # allow between segments (coordination.TIME_TOLERANCE, 1e-9 s). It was 1e-6: a
             # departure 0.78 us after the arm was ready left a gap no timeline accepts, which
-            # stopped an obstacle-blind stop-and-go run of the sweep (2026-12-02). Gaps that
-            # small always failed, so no run that finished changes.
+            # stopped an obstacle-blind stop-and-go run of the sweep. Gaps that small always
+            # failed, so no run that finished changes.
             wait = (
                 JointTrajectory.hold(q_start, t_ready, depart) if depart > t_ready + 1e-9 else None
             )

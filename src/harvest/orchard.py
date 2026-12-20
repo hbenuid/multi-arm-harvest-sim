@@ -59,7 +59,7 @@ class RowConfig:
     fruit_band: tuple[float, float] = (0.9, 2.1)
     fruit_depth: float = 0.10  # apple centres lie within this distance of the wall plane
     # Roughly what a commercial fruiting wall carries in the band the arms reach: more
-    # than two or three arms can pick (decided 2026-11-30; was 12).
+    # than two or three arms can pick.
     apples_per_m: float = 30.0
     cluster_size: tuple[int, int] = (2, 5)  # apples per cluster, inclusive
     apple_radius: tuple[float, float] = (0.035, 0.0425)  # 7-8.5 cm apples

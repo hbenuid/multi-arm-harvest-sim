@@ -1,7 +1,7 @@
 """
 Take turns: each arm plans whole trips around the other arms' commitments.
 
-One decision for one arm (docs/plan.md, decided 2026-11-29):
+One decision for one arm:
 
 1. Rank the apples the arm may try with the soonest-closing rule (soonest_closing.py),
    counting an apple's deadline as its last chance on any arm that may still try it.
@@ -193,9 +193,9 @@ def park_move(kit: ArmKit, q_from, t0: float, trip: TripSettings) -> Segment | N
 
     Every trip ends with this move, so other arms never plan around an arm waiting over
     the bin; when the arm's next trip is ready in time, it is dropped and the arm goes
-    straight on (decided 2026-11-30). The path keeps the whole arm out of the branches'
-    reach (behind kit.idle_limit), so it is safe at any vehicle position without a
-    replay, and it is planned once per starting posture and reused.
+    straight on. The path keeps the whole arm out of the branches' reach (behind
+    kit.idle_limit), so it is safe at any vehicle position without a replay, and it is
+    planned once per starting posture and reused.
 
     The preferred parking posture first; if the arm cannot get there from its posture
     (changing some postures means stretching towards the row), the parking pose in
@@ -343,7 +343,7 @@ def shifted(plan: TripPlan, q_start, t_end: float, dt: float) -> list[Segment]:
 @dataclass(frozen=True)
 class Detours:
     """
-    Going around another arm instead of waiting for it (decided 2026-11-30).
+    Going around another arm instead of waiting for it.
 
     When a trip meets another arm while travelling (to the apple or back to the bin), its
     travel is planned again keeping clear of where that arm is from `window` seconds

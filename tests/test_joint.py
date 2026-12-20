@@ -177,7 +177,7 @@ def test_joint_trips_are_rechecked_against_the_true_clearance(monkeypatch):
     # The pair check passes a joint choice with the planning clearance, stepping through
     # time from the decision; the commit's re-check steps from where each arm's
     # commitments end, so near the limit the two could disagree by the MAX_DIP each allows
-    # between samples (a sweep run crashed on that, 2026-12-01). The re-check therefore
+    # between samples (a sweep run once crashed on that). The re-check therefore
     # uses the true clearance, which the pair check already guarantees with room to spare.
     from harvest.coordination import Reservations
 
