@@ -689,6 +689,9 @@ left to the user. The code is under the MIT license. The built paper is committe
 held (the 95 runs and the five test rows' pick-window caches) go in `run-records.zip` of a
 GitHub release, tag `v1.0`, instead of a ZIP. The README leads with a clip of the joint
 schedule, the results and how it works. AGENTS.md, this plan and the reading notes stay.
+On 2026-12-20 the user renamed the repo from `multi-arm-harvest-planner` to
+`multi-arm-harvest-sim`, so the name says it is a simulation study and not a planner tested
+on a real machine. The README's first sentence says the same.
 
 ## Code layout (planned)
 

@@ -1,10 +1,11 @@
 # Obstacle-aware pick windows for multi-arm harvesting on a moving vehicle
 
-Three robot arms on a vehicle pick apples from a fruit wall as the vehicle drives past. Each
-arm can reach each apple only during a pick window, and branches and trellis wires shorten
-or split those windows. The arms' reaches overlap and they share one bin. The planner uses
-the windows to decide which arm picks which apple, and when, without the arms hitting each
-other or the branches. Simulated in MuJoCo with three UR5e arms.
+A simulation study: three robot arms on a vehicle pick apples from a fruit wall as the
+vehicle drives past. Each arm can reach each apple only during a pick window, and branches
+and trellis wires shorten or split those windows. The arms' reaches overlap and they share
+one bin. The planner uses the windows to decide which arm picks which apple, and when,
+without the arms hitting each other or the branches. Everything runs in MuJoCo with three
+UR5e arms; none of it has been run on real hardware.
 
 **[Read the paper (PDF, 8 pages)](paper/paper.pdf)**. Benjamin Hsu, final project for ME570
 Robot Motion Planning at Boston University, fall 2026.
@@ -112,8 +113,8 @@ with ffmpeg, TOPP-RA and ur-analytic-ik, plus pytest, Hypothesis, ruff and ty fo
 development. The UR5e model is in `assets/`.
 
 ```bash
-git clone https://github.com/hbenuid/multi-arm-harvest-planner.git
-cd multi-arm-harvest-planner
+git clone https://github.com/hbenuid/multi-arm-harvest-sim.git
+cd multi-arm-harvest-sim
 uv sync                       # install Python 3.12 and every dependency
 export MUJOCO_GL=egl          # render without a display
 ```
@@ -133,10 +134,10 @@ uv run python scripts/run_harvest.py --arms 3 --method "joint schedule"
 
 `main_results.py` makes every figure, table and quoted number of the paper from the run
 records of its 95 runs. The records are in the
-[`v1.0` release](https://github.com/hbenuid/multi-arm-harvest-planner/releases/tag/v1.0):
+[`v1.0` release](https://github.com/hbenuid/multi-arm-harvest-sim/releases/tag/v1.0):
 
 ```bash
-curl -LO https://github.com/hbenuid/multi-arm-harvest-planner/releases/download/v1.0/run-records.zip
+curl -LO https://github.com/hbenuid/multi-arm-harvest-sim/releases/download/v1.0/run-records.zip
 unzip run-records.zip                         # -> results/experiments/
 uv run python main_results.py --no-render     # every table, number and plot, in seconds
 uv run python main_results.py                 # also the two MuJoCo pictures, about 45 minutes
